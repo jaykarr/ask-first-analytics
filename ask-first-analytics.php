@@ -208,11 +208,17 @@ final class Ask_First_Analytics_Plugin
         $prompt_variant = (string) $settings['prompt_variant'];
 
         if ('' === $description) {
-            $description = sprintf(
-                /* translators: %s: Site name. */
-                __('%s uses optional Google Analytics to understand general website use and improve the site. Analytics is not required to use the site.', 'ask-first-analytics'),
-                $site_name
-            );
+            $description = self::wp_consent_api_active()
+                ? sprintf(
+                    /* translators: %s: Site name. */
+                    __('%s uses optional website analytics to understand general site use and improve experience. Analytics is not required to use the site.', 'ask-first-analytics'),
+                    $site_name
+                )
+                : sprintf(
+                    /* translators: %s: Site name. */
+                    __('%s uses optional Google Analytics to understand general website use and improve the site. Analytics is not required to use the site.', 'ask-first-analytics'),
+                    $site_name
+                );
         }
 
         $config = [

@@ -102,7 +102,9 @@
       return;
     }
 
-    window.wp_set_consent('statistics', choice === 'granted' ? 'allow' : 'deny');
+    var status = choice === 'granted' ? 'allow' : 'deny';
+    window.wp_set_consent('statistics', status);
+    window.wp_set_consent('statistics-anonymous', status);
   }
 
   function setPreferenceInputs() {
