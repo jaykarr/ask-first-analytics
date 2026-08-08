@@ -1,0 +1,34 @@
+/**
+ * Ask First Analytics adapter for classic WordPress themes.
+ *
+ * Replace the color and font values below with your theme's actual design
+ * values. This adapter uses direct CSS values rather than theme.json
+ * preset tokens.
+ *
+ * Enqueue this stylesheet after the plugin's consent stylesheet at priority
+ * 110 or later. See README.md for setup instructions.
+ */
+
+:root {
+  /* Typography — use your theme's font stacks */
+  --afa-font-body: "Lora", Georgia, serif;
+  --afa-font-heading: "Lora", Georgia, serif;
+
+  /* Colors — replace with your theme's palette */
+  --afa-text: #333333;
+  --afa-muted: #666666;
+  --afa-surface: #ffffff;
+  --afa-surface-elevated: #ffffff;
+  --afa-border: #cccccc;
+  --afa-link: #0066cc;
+
+  /* Action buttons — your brand's primary color */
+  --afa-primary-bg: #0066cc;
+  --afa-primary-text: #ffffff;
+  --afa-secondary-bg: #ffffff;
+  --afa-secondary-text: #333333;
+
+  /* Focus and shape */
+  --afa-focus: #0066cc;
+  --afa-radius: 4px;
+}

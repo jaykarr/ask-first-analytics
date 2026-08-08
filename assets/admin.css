@@ -1,0 +1,163 @@
+.afa-admin {
+    --afa-border: #dcdcde;
+    --afa-muted: #646970;
+    --afa-surface: #fff;
+    max-width: 1220px;
+}
+
+.afa-admin__header {
+    align-items: center;
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin: 20px 0 14px;
+}
+
+.afa-admin__header h1 { margin: 0 0 4px; }
+.afa-admin__header p { color: var(--afa-muted); margin: 0; }
+
+.afa-mode-badge,
+.afa-status-pill {
+    border-radius: 999px;
+    display: inline-flex;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    padding: 5px 10px;
+}
+
+.afa-mode-badge--ready,
+.afa-mode-badge--good,
+.afa-status-pill--allowed { background: #edfaef; color: #116329; }
+.afa-mode-badge--blocked,
+.afa-mode-badge--bad,
+.afa-status-pill--excluded { background: #fcf0f1; color: #8a2424; }
+.afa-mode-badge--off,
+.afa-mode-badge--review { background: #f0f0f1; color: #50575e; }
+
+.afa-status-pill--good { background: #edfaef; color: #116329; }
+.afa-status-pill--neutral { background: #f0f0f1; color: #50575e; }
+.afa-status-pill--review { background: #fcf9e8; color: #6e4e00; }
+
+.afa-tabs { margin-bottom: 20px; }
+
+.afa-section {
+    background: var(--afa-surface);
+    border: 1px solid var(--afa-border);
+    border-radius: 6px;
+    box-sizing: border-box;
+    display: block;
+    margin: 0 0 20px;
+}
+
+.afa-section__content { padding: 22px 24px; }
+.afa-section h2 { margin-top: 0; }
+.afa-section__intro { color: var(--afa-muted); margin: -8px 0 20px; max-width: 780px; }
+
+.afa-section--details > summary {
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 18px 24px;
+}
+
+.afa-section--details[open] > summary { border-bottom: 1px solid var(--afa-border); }
+
+.afa-status-grid {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 20px;
+}
+
+.afa-status-card {
+    border: 1px solid var(--afa-border);
+    border-left: 4px solid #787c82;
+    border-radius: 4px;
+    padding: 15px;
+}
+
+.afa-status-card--good { border-left-color: #00a32a; }
+.afa-status-card--warning { border-left-color: #dba617; }
+.afa-status-card--blocked,
+.afa-status-card--bad { border-left-color: #d63638; }
+.afa-status-card--review { border-left-color: #dba617; }
+.afa-status-card > span { color: var(--afa-muted); display: block; font-size: 12px; }
+.afa-status-card > strong { display: block; font-size: 16px; margin: 5px 0; }
+.afa-status-card p { margin: 0; }
+
+.afa-notice {
+    background: #fcf9e8;
+    border-left: 4px solid #dba617;
+    margin: 16px 0;
+    padding: 12px 16px;
+}
+
+.afa-form { max-width: 820px; }
+.afa-field { margin: 0 0 22px; }
+.afa-field > label,
+.afa-field > legend { display: block; font-weight: 600; margin-bottom: 7px; }
+.afa-field textarea { max-width: 100%; }
+
+.afa-field--switch > label {
+    align-items: flex-start;
+    display: flex;
+    gap: 8px;
+}
+
+.afa-check-grid {
+    display: grid;
+    gap: 8px 18px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.afa-inventory-filters,
+.afa-bulk-actions,
+.afa-scan-action {
+    align-items: end;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 0 0 14px;
+}
+
+.afa-inventory-filters label { display: grid; gap: 5px; }
+.afa-table-scroll { overflow-x: auto; }
+.afa-inventory th:first-child,
+.afa-inventory td:first-child { width: 32px; }
+.afa-inventory td { vertical-align: top; }
+.afa-reasons { margin: 4px 0 0 18px; }
+.afa-pagination { margin-top: 14px; }
+
+.afa-experience-grid {
+    display: grid;
+    gap: 28px;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 0.75fr);
+}
+
+.afa-preview {
+    background: #f6f7f7;
+    border: 1px solid var(--afa-border);
+    border-radius: 8px;
+    padding: 22px;
+}
+
+.afa-preview__eyebrow { color: var(--afa-muted); font-size: 12px; text-transform: uppercase; }
+.afa-preview__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.afa-definition-list { display: grid; gap: 10px; margin: 0; }
+.afa-definition-list > div { border-bottom: 1px solid var(--afa-border); padding-bottom: 10px; }
+.afa-definition-list dt { color: var(--afa-muted); font-size: 12px; }
+.afa-definition-list dd { margin: 3px 0 0; }
+.afa-diagnostics-table th { width: 220px; }
+
+@media (max-width: 960px) {
+    .afa-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .afa-experience-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+    .afa-admin__header { align-items: flex-start; flex-direction: column; }
+    .afa-status-grid,
+    .afa-check-grid { grid-template-columns: 1fr; }
+    .afa-section__content { padding: 18px 16px; }
+}

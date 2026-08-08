@@ -1,0 +1,77 @@
+/**
+ * Ask First Analytics adapter for page builder themes (Divi, Elementor, etc.).
+ *
+ * This adapter maps brand tokens and adds targeted defensive rules to prevent
+ * builder CSS from overriding the consent UI's focus, sizing, and equal-choice
+ * presentation.
+ *
+ * Enqueue this stylesheet after the plugin's consent stylesheet at priority
+ * 110 or later. See README.md for setup instructions.
+ */
+
+:root {
+  /* Typography — use your builder theme's font stacks */
+  --afa-font-body: "Open Sans", "Helvetica Neue", system-ui, sans-serif;
+  --afa-font-heading: "Open Sans", "Helvetica Neue", system-ui, sans-serif;
+
+  /* Colors — replace with your brand palette */
+  --afa-text: #333333;
+  --afa-muted: #666666;
+  --afa-surface: #ffffff;
+  --afa-surface-elevated: #ffffff;
+  --afa-border: #d4d4d4;
+  --afa-link: #2ea3f2;
+
+  /* Action buttons */
+  --afa-primary-bg: #2ea3f2;
+  --afa-primary-text: #ffffff;
+  --afa-secondary-bg: #ffffff;
+  --afa-secondary-text: #333333;
+
+  /* Focus and shape */
+  --afa-focus: #2ea3f2;
+  --afa-radius: 3px;
+}
+
+/*
+ * Defensive rules for builder themes that apply broad button/link resets.
+ *
+ * The plugin stylesheet's @layer keeps its specificity low by design, which
+ * allows theme CSS to win. But builder themes can be overly aggressive with
+ * global button rules. These selectors ensure the consent UI remains
+ * functional and visually balanced.
+ *
+ * Only include rules that are actually needed for your specific builder.
+ * Test by inspecting the computed styles on the consent prompt buttons.
+ */
+
+/* Prevent builder themes from flattening button height or adding unexpected
+   padding/margin to the consent controls. */
+.ask-first-analytics-root .ask-first-analytics-button {
+  min-height: var(--afa-control-height, 2.75rem);
+  padding: var(--afa-control-padding, 0.75rem 1rem);
+  font-family: var(--afa-font-body);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Keep equal visual weight between allow and decline buttons even when
+   builders style all primary buttons differently from secondary ones. */
+.ask-first-analytics-root .ask-first-analytics-button[data-afa-action="deny"] {
+  font-size: var(--afa-control-font-size, 0.9375rem);
+  font-weight: 650;
+}
+
+/* Size the footer launcher to match surrounding footer links. Adjust these
+   values to match your builder's footer typography. */
+.et-l--footer [data-afa-part="launcher"],
+.elementor-location-footer [data-afa-part="launcher"],
+#main-footer [data-afa-part="launcher"] {
+  --afa-launcher-height: 44px;
+  --afa-launcher-font-size: 12px;
+  --afa-launcher-padding: 0.75rem 1rem;
+  font-family: var(--afa-font-body);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}

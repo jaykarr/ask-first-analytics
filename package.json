@@ -1,0 +1,13 @@
+{
+  "name": "ask-first-analytics",
+  "private": true,
+  "version": "1.2.0",
+  "type": "module",
+  "scripts": {
+    "test": "php tests/page-policy-test.php && php tests/admin-contract-test.php && php tests/launcher-api-test.php",
+    "test:browser": "playwright test tests/analytics-consent.spec.mjs",
+    "test:policy": "php tests/page-policy-test.php",
+    "test:admin": "php tests/admin-contract-test.php && php tests/launcher-api-test.php",
+    "build:zip": "bash bin/build-zip.sh"
+  }
+}
