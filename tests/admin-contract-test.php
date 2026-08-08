@@ -105,7 +105,10 @@ afa_assert(4 === $protected['consent_version'], 'A more-protective exclusion mus
 
 $afa_config_only = '<script id="ask-first-analytics-config" type="application/json">{"measurementId":"G-TEST","url":"https://googletagmanager.com/gtag/js"}</script>';
 $inspection = Ask_First_Analytics_Diagnostics::inspect_html($afa_config_only);
-afa_assert(false === $inspection['tag_observed'], 'The local configuration payload must not be reported as an active tag.', $inspection);
+afa_assert(false === $inspection['competing_tag_observed'], 'The local configuration payload must not be reported as a competing active tag.', $inspection);
+afa_assert(true === $inspection['afa_present'], 'The local configuration payload must be recognized as AFA present.', $inspection);
+afa_assert('ask_first_analytics' === $inspection['source'], 'AFA source must be identified when AFA loader is present.', $inspection);
+afa_assert(in_array('G-TEST', $inspection['ids'], true), 'The measurement ID inside AFA config must be extracted.', $inspection);
 
 $site_kit_html = '<!-- snippet added by Site Kit --><script src="https://www.googletagmanager.com/gtag/js?id=G-SITEKIT"></script><script>gtag("config", "G-SITEKIT")</script>';
 $inspection = Ask_First_Analytics_Diagnostics::inspect_html($site_kit_html);

@@ -94,6 +94,26 @@ final class Ask_First_Analytics_Diagnostics
      */
     public static function inspect_html(string $html, string $stored_content = ''): array
     {
+        $afa_present = false;
+        $afa_id = '';
+
+        if (
+            str_contains($html, 'ask-first-analytics-config')
+            || str_contains($html, 'ask-first-analytics-consent')
+            || str_contains($html, 'ask-first-analytics')
+        ) {
+            $afa_present = true;
+        }
+
+        // Extract all measurement IDs found in the full HTML payload
+        $ids = [];
+        preg_match_all('/\b(?:G|GT|GTM)-[A-Z0-9]+\b/i', $html, $matches);
+
+        if (! empty($matches[0])) {
+            $ids = array_values(array_unique(array_map('strtoupper', $matches[0])));
+        }
+
+        // Strip AFA config for competing tag detection
         $clean_html = (string) preg_replace(
             '#<script[^>]+id=["\']ask-first-analytics-config["\'][^>]*>.*?</script>#is',
             '',
@@ -115,17 +135,10 @@ final class Ask_First_Analytics_Diagnostics
             }
         }
 
-        $ids = [];
-        preg_match_all('/\b(?:G|GT|GTM)-[A-Z0-9]+\b/i', $clean_html, $matches);
-
-        if (! empty($matches[0])) {
-            $ids = array_values(array_unique(array_map('strtoupper', $matches[0])));
-        }
-
-        $tag_observed = [] !== $signals;
+        $competing_tag_observed = [] !== $signals;
         $source = 'none';
 
-        if ($tag_observed) {
+        if ($competing_tag_observed) {
             if (in_array('Site Kit marker', $signals, true)) {
                 $source = 'site_kit';
             } elseif (self::contains_google_tag_signal($stored_content)) {
@@ -133,13 +146,17 @@ final class Ask_First_Analytics_Diagnostics
             } else {
                 $source = 'unknown_global';
             }
+        } elseif ($afa_present) {
+            $source = 'ask_first_analytics';
         }
 
         return [
-            'tag_observed' => $tag_observed,
-            'source'       => $source,
-            'ids'          => $ids,
-            'signals'      => $signals,
+            'afa_present'            => $afa_present,
+            'competing_tag_observed' => $competing_tag_observed,
+            'tag_observed'           => $competing_tag_observed,
+            'source'                 => $source,
+            'ids'                    => $ids,
+            'signals'                => $signals,
         ];
     }
 

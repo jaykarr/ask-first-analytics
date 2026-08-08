@@ -511,25 +511,25 @@ final class Ask_First_Analytics_Admin_Page
         <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post" class="afa-scan-action">
             <input type="hidden" name="action" value="ask_first_analytics_run_scan">
             <?php wp_nonce_field('ask_first_analytics_run_scan'); ?>
-            <button type="submit" class="button button-primary"><?php esc_html_e('Run rendered-page checks', 'ask-first-analytics'); ?></button>
-            <span><?php esc_html_e('Checks the homepage, Privacy Policy, recent content, and directly excluded pages.', 'ask-first-analytics'); ?></span>
+            <button type="submit" class="button button-primary"><?php esc_html_e('Run initial HTML audit', 'ask-first-analytics'); ?></button>
+            <span><?php esc_html_e('Audits the homepage, Privacy Policy, recent content, and excluded pages for initial HTML tag placement.', 'ask-first-analytics'); ?></span>
         </form>
         <?php self::section_end(); ?>
 
         <?php
         self::section_start(
-            __('Last rendered-page report', 'ask-first-analytics'),
+            __('Last initial HTML audit', 'ask-first-analytics'),
             [] !== $last_scan && ! empty($last_scan['scanned_at'])
                 ? sprintf(
                     /* translators: %s: Formatted scan time. */
                     __('Completed %s', 'ask-first-analytics'),
                     self::format_date((string) $last_scan['scanned_at'])
                 )
-                : __('No scan has been run yet.', 'ask-first-analytics')
+                : __('No audit has been run yet.', 'ask-first-analytics')
         );
 
         if (empty($last_scan['pages']) || ! is_array($last_scan['pages'])) {
-            echo '<p>' . esc_html__('Run the check to inspect current public HTML.', 'ask-first-analytics') . '</p>';
+            echo '<p>' . esc_html__('Run the audit to inspect current public HTML for loader and tag placement.', 'ask-first-analytics') . '</p>';
         } else {
             ?>
             <div class="afa-table-scroll">
@@ -537,10 +537,23 @@ final class Ask_First_Analytics_Admin_Page
                     <thead><tr><th><?php esc_html_e('URL', 'ask-first-analytics'); ?></th><th><?php esc_html_e('Result', 'ask-first-analytics'); ?></th><th><?php esc_html_e('Source evidence', 'ask-first-analytics'); ?></th><th><?php esc_html_e('IDs observed', 'ask-first-analytics'); ?></th></tr></thead>
                     <tbody>
                         <?php foreach ($last_scan['pages'] as $page) : ?>
+                            <?php
+                            $evidence = [];
+                            if (($page['source'] ?? '') === 'ask_first_analytics' || ! empty($page['afa_present'])) {
+                                $evidence[] = __('Ask First Analytics loader present', 'ask-first-analytics');
+                            }
+                            if (! empty($page['signals']) && is_array($page['signals'])) {
+                                $evidence = array_merge($evidence, $page['signals']);
+                            }
+                            $evidence_text = implode(', ', array_unique($evidence));
+                            if ('' === $evidence_text) {
+                                $evidence_text = (string) ($page['message'] ?? __('Clean initial HTML (No static tracking tags)', 'ask-first-analytics'));
+                            }
+                            ?>
                             <tr>
                                 <td><a href="<?php echo esc_url((string) ($page['url'] ?? '')); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html((string) ($page['url'] ?? '')); ?></a></td>
                                 <td><?php echo esc_html(self::scan_result_label((array) $page)); ?></td>
-                                <td><?php echo esc_html(implode(', ', (array) ($page['signals'] ?? [])) ?: (string) ($page['message'] ?? __('None found in initial HTML', 'ask-first-analytics'))); ?></td>
+                                <td><?php echo esc_html($evidence_text); ?></td>
                                 <td><code><?php echo esc_html(implode(', ', (array) ($page['ids'] ?? [])) ?: '—'); ?></code></td>
                             </tr>
                         <?php endforeach; ?>
@@ -550,7 +563,7 @@ final class Ask_First_Analytics_Admin_Page
             <?php
         }
         ?>
-        <p class="description"><?php esc_html_e('A clean result is evidence, not a guarantee. Late JavaScript, tag-manager containers, CDN injection, and host-level scripts can remain outside this scan.', 'ask-first-analytics'); ?></p>
+        <p class="description"><?php esc_html_e('Ask First Analytics loads Google Analytics in the browser after visitor consent. This audit verifies that Ask First Analytics is enqueued and that no unconsented static tracking scripts exist in the initial HTML before consent.', 'ask-first-analytics'); ?></p>
         <?php self::section_end(); ?>
 
         <?php
@@ -810,15 +823,19 @@ final class Ask_First_Analytics_Admin_Page
      */
     private static function scan_result_label(array $page): string
     {
-        if (! empty($page['tag_observed'])) {
-            return __('Google tag observed', 'ask-first-analytics');
+        if (! empty($page['competing_tag_observed'])) {
+            return __('Competing static tag detected', 'ask-first-analytics');
+        }
+
+        if (($page['source'] ?? '') === 'ask_first_analytics' || ! empty($page['afa_present'])) {
+            return __('Managed by Ask First Analytics', 'ask-first-analytics');
         }
 
         return match ((string) ($page['status'] ?? '')) {
-            'checked'    => __('No Google tag found in initial HTML', 'ask-first-analytics'),
+            'checked'     => __('No Google tag or Ask First loader in initial HTML', 'ask-first-analytics'),
             'unavailable' => __('Could not retrieve this page', 'ask-first-analytics'),
-            'http_error' => __('Page returned an HTTP error', 'ask-first-analytics'),
-            default      => __('Unknown', 'ask-first-analytics'),
+            'http_error'  => __('Page returned an HTTP error', 'ask-first-analytics'),
+            default       => __('Unknown', 'ask-first-analytics'),
         };
     }
 
