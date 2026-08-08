@@ -4,7 +4,7 @@ Tags: analytics, google analytics, ga4, consent, privacy
 Requires at least: 6.8
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -77,6 +77,12 @@ When you materially change the analytics destination, visitor wording, or privac
 4. Content inventory — A searchable table suggests sensitive pages (contact forms, portals, booking pages) to exclude from tracking.
 
 == Changelog ==
+
+= 1.2.1 =
+* Added Card alignment options (Bottom right, Bottom center, Bottom left).
+* Integrated full WP Consent API support (provider and listener).
+* Updated initial HTML audit diagnostics scanner to accurately report Ask First Analytics loader placement and measurement IDs.
+* Fixed Plugin Update Checker initialization to ensure background cron and admin updates work seamlessly.
 
 = 1.2.0 =
 * Moved public component CSS into a cascade layer and removed blanket armor.

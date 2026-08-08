@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Ask First Analytics
  * Description:       Consent-first Google Analytics 4 for WordPress, with sensitive-page exclusions and no consent vendor.
- * Version:           1.2.0
+ * Version:           1.2.1
  * Requires at least: 6.8
  * Requires PHP:      8.1
  * Author:            Jay Karr
@@ -20,7 +20,7 @@ declare(strict_types=1);
 
 defined('ABSPATH') || exit;
 
-define('ASK_FIRST_ANALYTICS_VERSION', '1.2.0');
+define('ASK_FIRST_ANALYTICS_VERSION', '1.2.1');
 define('ASK_FIRST_ANALYTICS_FILE', __FILE__);
 define('ASK_FIRST_ANALYTICS_DIR', plugin_dir_path(__FILE__));
 define('ASK_FIRST_ANALYTICS_URL', plugin_dir_url(__FILE__));
