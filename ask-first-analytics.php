@@ -620,7 +620,7 @@ add_action('plugins_loaded', [Ask_First_Analytics_Plugin::class, 'boot']);
  * To release an update: create a GitHub release whose tag matches the
  * Version header above (e.g., "1.2.0") and attach the build ZIP.
  */
-if (function_exists('is_admin') && is_admin()) {
+if (file_exists(ASK_FIRST_ANALYTICS_DIR . 'lib/plugin-update-checker/plugin-update-checker.php')) {
     require_once ASK_FIRST_ANALYTICS_DIR . 'lib/plugin-update-checker/plugin-update-checker.php';
 
     $afa_update_checker = YahnisElsts\PluginUpdateChecker\v5\PucFactory::buildUpdateChecker(
