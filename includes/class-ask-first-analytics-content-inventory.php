@@ -102,6 +102,7 @@ final class Ask_First_Analytics_Content_Inventory
         }
 
         $total = $filtered_view ? count($items) : (int) $query->found_posts;
+        $capped = $filtered_view && (int) $query->found_posts > 500;
         $pages = $filtered_view
             ? max(1, (int) ceil($total / self::PER_PAGE))
             : max(1, (int) $query->max_num_pages);
@@ -111,10 +112,11 @@ final class Ask_First_Analytics_Content_Inventory
         }
 
         return [
-            'items' => $items,
-            'total' => $total,
-            'pages' => $pages,
-            'page'  => $page,
+            'items'  => $items,
+            'total'  => $total,
+            'pages'  => $pages,
+            'page'   => $page,
+            'capped' => $capped,
         ];
     }
 

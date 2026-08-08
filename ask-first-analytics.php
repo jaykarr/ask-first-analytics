@@ -11,6 +11,7 @@
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       ask-first-analytics
+ * Update URI:       https://github.com/jaykarr/ask-first-analytics
  *
  * @package AskFirstAnalytics
  */
@@ -226,6 +227,7 @@ final class Ask_First_Analytics_Plugin
             'withdrawnNotice'    => __('Analytics is now off. This choice applies going forward.', 'ask-first-analytics'),
             'sensitiveNotice'    => __('Your choice was saved. Analytics stays off on this page.', 'ask-first-analytics'),
             'unavailableNotice'  => __('Optional analytics is not currently enabled on this site.', 'ask-first-analytics'),
+            'promptAnnouncement' => __('A privacy choices prompt is now visible.', 'ask-first-analytics'),
         ];
 
         /**
@@ -314,7 +316,7 @@ final class Ask_First_Analytics_Plugin
                 id="ask-first-analytics-preferences"
                 data-afa-component="preferences"
                 role="dialog"
-                aria-modal="false"
+                aria-modal="true"
                 aria-labelledby="ask-first-analytics-preferences-title"
                 hidden
             >

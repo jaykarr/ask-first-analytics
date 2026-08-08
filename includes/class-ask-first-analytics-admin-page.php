@@ -308,6 +308,14 @@ final class Ask_First_Analytics_Admin_Page
                 </table>
             </div>
         </form>
+        <?php
+        if (! empty($inventory['capped'])) {
+            printf(
+                '<div class="notice notice-warning inline"><p>%s</p></div>',
+                esc_html__('Showing the first 500 matched items. Use the search field to narrow results.', 'ask-first-analytics')
+            );
+        }
+        ?>
         <?php self::render_inventory_pagination($inventory, $request); ?>
         <?php self::section_end(); ?>
 

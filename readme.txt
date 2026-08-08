@@ -68,10 +68,10 @@ When you materially change the analytics destination, visitor wording, or privac
 
 == Screenshots ==
 
-1. The accessible consent prompt appearing at the bottom of the screen.
-2. The privacy preference panel allowing visitors to review or withdraw consent.
-3. The Analytics Privacy settings screen in the WordPress admin.
-4. The content inventory suggesting pages to exclude from tracking.
+1. Consent prompt — The accessible consent banner asks visitors for permission before loading any analytics.
+2. Preference panel — Visitors can review or withdraw their analytics choice at any time.
+3. Admin settings — The Analytics Privacy screen shows site readiness, measurement ID configuration, and at-a-glance status.
+4. Content inventory — A searchable table suggests sensitive pages (contact forms, portals, booking pages) to exclude from tracking.
 
 == Changelog ==
 

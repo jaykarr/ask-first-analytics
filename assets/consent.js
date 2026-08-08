@@ -145,8 +145,40 @@
     }
 
     prompt.hidden = !serviceAvailable() || currentState !== 'unknown';
+
+    if (!prompt.hidden && !prompt.dataset.afaAnnounced) {
+      prompt.dataset.afaAnnounced = 'true';
+      announce(config.promptAnnouncement || '');
+    }
+
     setPreferenceInputs();
     syncPromptReservation();
+  }
+
+  function trapFocus(event) {
+    if (event.key !== 'Tab' || !preferences) {
+      return;
+    }
+
+    var focusable = preferences.querySelectorAll(
+      'input:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    );
+
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
+
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 
   function openPreferences(opener) {
@@ -166,6 +198,8 @@
       firstControl.focus();
     }
 
+    preferences.addEventListener('keydown', trapFocus);
+
     if (!serviceAvailable()) {
       announce(config.unavailableNotice || '');
     }
@@ -177,6 +211,7 @@
     }
 
     preferences.hidden = true;
+    preferences.removeEventListener('keydown', trapFocus);
 
     if (preferenceOpener && typeof preferenceOpener.focus === 'function') {
       preferenceOpener.focus();

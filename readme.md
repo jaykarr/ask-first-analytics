@@ -11,6 +11,33 @@ It does not claim legal compliance. Each site owner remains responsible for
 provider configuration, sensitive-page classification, public policy language,
 and release testing.
 
+## Screenshots
+
+| Consent prompt | Preference panel |
+|---|---|
+| ![Consent prompt](assets/screenshots/screenshot-1.jpg) | ![Preference panel](assets/screenshots/screenshot-2.jpg) |
+
+| Admin settings | Content inventory |
+|---|---|
+| ![Admin settings](assets/screenshots/screenshot-3.jpg) | ![Content inventory](assets/screenshots/screenshot-4.jpg) |
+
+## Why Ask First Analytics?
+
+Most consent plugins are designed for advertising networks and retargeting — they manage dozens of cookie categories, load external vendor scripts, and add visual complexity. **Ask First Analytics is different:**
+
+| | Ask First Analytics | Typical consent plugins |
+|---|---|---|
+| **Purpose** | Ethical site analytics only | Multi-vendor ad/tracking consent |
+| **External requests before consent** | Zero | Vendor scripts load immediately |
+| **Storage** | Browser localStorage only | Cookies + vendor cloud |
+| **Dependencies** | None | jQuery, vendor SDK, external CSS |
+| **Consent categories** | One: optional analytics | Dozens: necessary, functional, performance, targeting… |
+| **Configuration** | One measurement ID | Cookie audits, vendor mapping, legal templates |
+| **Sensitive page protection** | Built-in | Not available |
+| **Designed for** | Therapists, healthcare, any privacy-focused site | E-commerce, advertising-driven sites |
+
+If you run a therapy practice, healthcare office, or any site where visitor privacy is paramount and you just want to understand which pages people visit — this plugin is built for you.
+
 ## Requirements
 
 - WordPress 6.8 or newer
