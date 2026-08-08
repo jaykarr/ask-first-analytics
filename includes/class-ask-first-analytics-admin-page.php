@@ -413,10 +413,12 @@ final class Ask_First_Analytics_Admin_Page
                 <div class="afa-field">
                     <label for="afa-prompt-variant"><?php esc_html_e('Initial prompt layout', 'ask-first-analytics'); ?></label>
                     <select id="afa-prompt-variant" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[prompt_variant]">
-                        <option value="banner" <?php selected('banner', $settings['prompt_variant']); ?>><?php esc_html_e('Bottom banner', 'ask-first-analytics'); ?></option>
-                        <option value="corner" <?php selected('corner', $settings['prompt_variant']); ?>><?php esc_html_e('Corner card', 'ask-first-analytics'); ?></option>
+                        <option value="banner" <?php selected('banner', $settings['prompt_variant']); ?>><?php esc_html_e('Bottom banner (full width)', 'ask-first-analytics'); ?></option>
+                        <option value="card-right" <?php selected(in_array($settings['prompt_variant'], ['card-right', 'corner', 'card'], true)); ?>><?php esc_html_e('Card — Bottom right', 'ask-first-analytics'); ?></option>
+                        <option value="card-center" <?php selected('card-center', $settings['prompt_variant']); ?>><?php esc_html_e('Card — Bottom center', 'ask-first-analytics'); ?></option>
+                        <option value="card-left" <?php selected('card-left', $settings['prompt_variant']); ?>><?php esc_html_e('Card — Bottom left', 'ask-first-analytics'); ?></option>
                     </select>
-                    <p class="description"><?php esc_html_e('The banner reserves page space while visible. The corner card floats without changing the page layout.', 'ask-first-analytics'); ?></p>
+                    <p class="description"><?php esc_html_e('The full width banner reserves page space while visible. Card layouts float above the page content without changing the layout.', 'ask-first-analytics'); ?></p>
                 </div>
 
                 <div class="afa-field">

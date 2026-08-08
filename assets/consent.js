@@ -133,7 +133,7 @@
 
   function syncPromptReservation() {
     var visible = Boolean(prompt && !prompt.hidden);
-    var reservesSpace = visible && config.promptVariant !== 'corner';
+    var reservesSpace = visible && (config.promptVariant === 'banner' || (!config.promptVariant.startsWith('card') && config.promptVariant !== 'corner'));
     document.documentElement.classList.toggle(
       'ask-first-analytics-prompt-visible',
       reservesSpace

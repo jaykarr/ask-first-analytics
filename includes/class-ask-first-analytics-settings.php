@@ -90,31 +90,31 @@ final class Ask_First_Analytics_Settings
         $settings = array_merge(self::defaults(), $stored);
 
         $settings['enabled'] = ! empty($settings['enabled']);
-        $settings['measurement_id'] = self::normalize_measurement_id((string) $settings['measurement_id']);
-        $settings['consent_version'] = max(1, absint($settings['consent_version']));
-        $settings['consent_contract_revision'] = max(1, absint($settings['consent_contract_revision']));
-        $settings['consent_contract_hash'] = sanitize_text_field((string) $settings['consent_contract_hash']);
-        $settings['consent_revision_updated_at'] = sanitize_text_field((string) $settings['consent_revision_updated_at']);
-        $settings['consent_revision_reason'] = sanitize_text_field((string) $settings['consent_revision_reason']);
-        $settings['consent_revision_history'] = is_array($settings['consent_revision_history'])
+        $settings['measurement_id'] = self::normalize_measurement_id((string) ($settings['measurement_id'] ?? ''));
+        $settings['consent_version'] = max(1, absint($settings['consent_version'] ?? 1));
+        $settings['consent_contract_revision'] = max(1, absint($settings['consent_contract_revision'] ?? 1));
+        $settings['consent_contract_hash'] = sanitize_text_field((string) ($settings['consent_contract_hash'] ?? ''));
+        $settings['consent_revision_updated_at'] = sanitize_text_field((string) ($settings['consent_revision_updated_at'] ?? ''));
+        $settings['consent_revision_reason'] = sanitize_text_field((string) ($settings['consent_revision_reason'] ?? ''));
+        $settings['consent_revision_history'] = is_array($settings['consent_revision_history'] ?? null)
             ? array_slice($settings['consent_revision_history'], 0, 10)
             : [];
-        $settings['privacy_policy_content_hash'] = sanitize_text_field((string) $settings['privacy_policy_content_hash']);
-        $settings['site_name'] = sanitize_text_field((string) $settings['site_name']);
-        $settings['privacy_policy_url'] = esc_url_raw((string) $settings['privacy_policy_url']);
-        $settings['excluded_page_ids'] = self::positive_integer_list($settings['excluded_page_ids']);
-        $settings['excluded_path_prefixes'] = self::path_list($settings['excluded_path_prefixes']);
-        $settings['excluded_post_types'] = self::slug_list($settings['excluded_post_types']);
+        $settings['privacy_policy_content_hash'] = sanitize_text_field((string) ($settings['privacy_policy_content_hash'] ?? ''));
+        $settings['site_name'] = sanitize_text_field((string) ($settings['site_name'] ?? ''));
+        $settings['privacy_policy_url'] = esc_url_raw((string) ($settings['privacy_policy_url'] ?? ''));
+        $settings['excluded_page_ids'] = self::positive_integer_list($settings['excluded_page_ids'] ?? []);
+        $settings['excluded_path_prefixes'] = self::path_list($settings['excluded_path_prefixes'] ?? []);
+        $settings['excluded_post_types'] = self::slug_list($settings['excluded_post_types'] ?? []);
         $settings['exclude_logged_in'] = ! empty($settings['exclude_logged_in']);
-        $settings['sensitive_block_names'] = self::block_name_list($settings['sensitive_block_names']);
-        $settings['banner_description'] = sanitize_text_field((string) $settings['banner_description']);
+        $settings['sensitive_block_names'] = self::block_name_list($settings['sensitive_block_names'] ?? []);
+        $settings['banner_description'] = sanitize_text_field((string) ($settings['banner_description'] ?? ''));
         $settings['prompt_variant'] = self::allowed_value(
-            (string) $settings['prompt_variant'],
-            ['banner', 'corner'],
+            (string) ($settings['prompt_variant'] ?? 'banner'),
+            ['banner', 'card', 'card-left', 'card-center', 'card-right', 'corner'],
             'banner'
         );
         $settings['fallback_position'] = self::allowed_value(
-            (string) $settings['fallback_position'],
+            (string) ($settings['fallback_position'] ?? 'bottom-right'),
             ['bottom-right', 'bottom-left'],
             'bottom-right'
         );
@@ -307,7 +307,7 @@ final class Ask_First_Analytics_Settings
             'banner_description'     => sanitize_text_field((string) ($input['banner_description'] ?? '')),
             'prompt_variant'         => self::allowed_value(
                 (string) ($input['prompt_variant'] ?? 'banner'),
-                ['banner', 'corner'],
+                ['banner', 'card', 'card-left', 'card-center', 'card-right', 'corner'],
                 'banner'
             ),
             'fallback_position'      => self::allowed_value(

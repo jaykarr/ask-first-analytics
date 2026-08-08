@@ -25,6 +25,7 @@
   --afa-focus: #2271b1;
   --afa-radius: 0.375rem;
   --afa-shadow: 0 0.75rem 2.5rem rgb(0 0 0 / 18%);
+  --afa-prompt-shadow: 0 -0.5rem 1.5rem rgb(0 0 0 / 12%);
   --afa-panel-width: 46rem;
   --afa-panel-offset: 1rem;
   --afa-z-index: 999999;
@@ -37,7 +38,7 @@
 }
 
 html.ask-first-analytics-prompt-visible body {
-  padding-block-end: calc(var(--afa-prompt-height, 0px) + var(--afa-panel-offset, 1rem));
+  padding-block-end: var(--afa-prompt-height, 0px);
 }
 
 .ask-first-analytics-root,
@@ -79,6 +80,98 @@ html.ask-first-analytics-prompt-visible body {
   line-height: 1.55;
   text-align: start;
   direction: inherit;
+}
+
+.ask-first-analytics-prompt {
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  width: 100%;
+  max-width: none;
+  max-height: 100dvh;
+  transform: none;
+  border: 0;
+  border-top: 1px solid var(--afa-border);
+  border-radius: 0;
+  box-shadow: var(--afa-prompt-shadow);
+}
+
+.ask-first-analytics-prompt .ask-first-analytics-panel__content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: clamp(1rem, 3vw, 2rem);
+  row-gap: 0.35rem;
+  padding: 0.85rem clamp(1rem, 4vw, 2rem);
+}
+
+.ask-first-analytics-prompt .ask-first-analytics-panel__title,
+.ask-first-analytics-prompt .ask-first-analytics-panel__description,
+.ask-first-analytics-prompt .ask-first-analytics-policy-link {
+  grid-column: 1;
+}
+
+.ask-first-analytics-prompt .ask-first-analytics-panel__title {
+  margin: 0;
+  font-family: var(--afa-font-body);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--afa-muted);
+}
+
+.ask-first-analytics-prompt .ask-first-analytics-panel__description {
+  margin: 0;
+  max-width: 56ch;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--afa-muted);
+}
+
+.ask-first-analytics-prompt .ask-first-analytics-policy-link {
+  font-size: 0.75rem;
+}
+
+.ask-first-analytics-prompt .ask-first-analytics-panel__actions {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  display: flex;
+  width: auto;
+  margin: 0;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.ask-first-analytics-prompt .ask-first-analytics-button {
+  min-height: 2.25rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  flex: 1 1 0;
+}
+
+@media (max-width: 40rem) {
+  .ask-first-analytics-prompt .ask-first-analytics-panel__content {
+    grid-template-columns: 1fr;
+    row-gap: 0.75rem;
+    padding: 1rem;
+  }
+
+  .ask-first-analytics-prompt .ask-first-analytics-panel__title,
+  .ask-first-analytics-prompt .ask-first-analytics-panel__description,
+  .ask-first-analytics-prompt .ask-first-analytics-policy-link,
+  .ask-first-analytics-prompt .ask-first-analytics-panel__actions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .ask-first-analytics-prompt .ask-first-analytics-panel__actions {
+    width: 100%;
+  }
+
+  .ask-first-analytics-prompt .ask-first-analytics-button {
+    flex: 1 1 0;
+  }
 }
 
 .ask-first-analytics-preferences {
@@ -350,10 +443,104 @@ html.ask-first-analytics-prompt-visible body {
   transform: translateX(50%);
 }
 
-.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt {
+.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt,
+.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt,
+.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt,
+.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt,
+.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt {
+  inset-block-end: var(--afa-panel-offset);
+  width: min(calc(100% - (2 * var(--afa-panel-offset))), 26rem);
+  max-height: calc(100dvh - (2 * var(--afa-panel-offset)));
+  border: 1px solid var(--afa-border);
+  border-radius: var(--afa-radius);
+  box-shadow: var(--afa-shadow);
+}
+
+.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-panel__content,
+.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-panel__content,
+.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-panel__content,
+.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-panel__content,
+.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-panel__content {
+  display: block;
+  padding: clamp(1rem, 3.5vw, 1.5rem);
+}
+
+.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-panel__title,
+.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-panel__title,
+.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-panel__title,
+.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-panel__title,
+.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-panel__title {
+  margin: 0 0 0.5rem;
+  font-family: var(--afa-font-heading);
+  font-size: clamp(1.25rem, 4vw, 1.5rem);
+  font-style: normal;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--afa-text);
+}
+
+.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-panel__description,
+.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-panel__description,
+.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-panel__description,
+.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-panel__description,
+.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-panel__description {
+  max-width: 62ch;
+  margin: 0 0 1rem;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--afa-muted);
+}
+
+.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-panel__actions,
+.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-panel__actions,
+.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-panel__actions,
+.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-panel__actions,
+.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-panel__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+  margin: 1rem 0;
+}
+
+.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-button,
+.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-button,
+.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-button,
+.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-button,
+.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-button {
+  min-height: var(--afa-control-height);
+  padding: var(--afa-control-padding);
+  font-size: var(--afa-control-font-size);
+  white-space: normal;
+}
+
+.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-policy-link,
+.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-policy-link,
+.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-policy-link,
+.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-policy-link,
+.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-policy-link {
+  font-size: 1rem;
+}
+
+.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt {
+  inset-inline-start: var(--afa-panel-offset);
+  inset-inline-end: auto;
+  transform: none;
+}
+
+.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt {
+  inset-inline-start: 50%;
+  inset-inline-end: auto;
+  transform: translateX(-50%);
+}
+
+.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt,
+.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt,
+.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt {
   inset-inline-start: auto;
   inset-inline-end: var(--afa-panel-offset);
-  width: min(calc(100% - (2 * var(--afa-panel-offset))), 26rem);
   transform: none;
 }
 

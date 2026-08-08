@@ -60,11 +60,11 @@ function harness({
       <div class="ask-first-analytics-panel__content">
         <h2 id="afa-title" class="ask-first-analytics-panel__title" data-afa-part="title">Your privacy choices</h2>
         <p class="ask-first-analytics-panel__description" data-afa-part="description">Optional analytics helps improve this site.</p>
-        <div class="ask-first-analytics-panel__actions" data-afa-part="actions">
-          <button class="ask-first-analytics-button ask-first-analytics-button--decision" type="button" data-afa-action="grant">Allow analytics</button>
-          <button class="ask-first-analytics-button ask-first-analytics-button--decision" type="button" data-afa-action="deny">Continue without analytics</button>
-        </div>
         <a class="ask-first-analytics-policy-link" data-afa-part="policy" href="/privacy/">Learn about website privacy</a>
+        <div class="ask-first-analytics-panel__actions" data-afa-part="actions">
+          <button class="ask-first-analytics-button ask-first-analytics-button--decision" type="button" data-afa-action="deny">Continue without analytics</button>
+          <button class="ask-first-analytics-button ask-first-analytics-button--decision" type="button" data-afa-action="grant">Allow analytics</button>
+        </div>
       </div>
     </section>
     <section class="ask-first-analytics-panel ask-first-analytics-preferences" data-afa-component="preferences" role="dialog" aria-modal="false" aria-labelledby="afa-preferences-title" hidden>
@@ -152,7 +152,7 @@ test.describe('Ask First Analytics', () => {
     await expect(launcher).toHaveCSS('font-size', '13px');
   });
 
-  test('corner prompt floats without reserving body space', async ({ page }) => {
+  test('card prompt variants float without reserving body space', async ({ page }) => {
     await openHarness(page, { promptVariant: 'corner' });
 
     const prompt = page.locator('[data-afa-component="prompt"]');
@@ -162,6 +162,15 @@ test.describe('Ask First Analytics', () => {
 
     const box = await prompt.boundingBox();
     expect(box.x).toBeGreaterThan(page.viewportSize().width / 2);
+  });
+
+  test('card-left prompt floats on bottom-left', async ({ page }) => {
+    await openHarness(page, { promptVariant: 'card-left' });
+    const prompt = page.locator('[data-afa-component="prompt"]');
+    await expect(prompt).toBeVisible();
+    await expect(page.locator('html')).not.toHaveClass(/ask-first-analytics-prompt-visible/);
+    const box = await prompt.boundingBox();
+    expect(box.x).toBeLessThan(page.viewportSize().width / 2);
   });
 
   test('unknown choice shows equal decisions and makes no Google request', async ({ page }) => {
@@ -175,12 +184,13 @@ test.describe('Ask First Analytics', () => {
     expect(requests).toEqual([]);
     expect(await page.context().cookies()).toEqual([]);
 
-    const boxes = await Promise.all([
-      page.getByRole('button', { name: 'Allow analytics' }).boundingBox(),
-      page.getByRole('button', { name: 'Continue without analytics' }).boundingBox()
+    const [denyBox, grantBox] = await Promise.all([
+      page.getByRole('button', { name: 'Continue without analytics' }).boundingBox(),
+      page.getByRole('button', { name: 'Allow analytics' }).boundingBox()
     ]);
-    expect(Math.abs(boxes[0].width - boxes[1].width)).toBeLessThan(2);
-    expect(Math.abs(boxes[0].height - boxes[1].height)).toBeLessThan(2);
+    expect(denyBox.x).toBeLessThan(grantBox.x);
+    expect(Math.abs(denyBox.width - grantBox.width)).toBeLessThan(2);
+    expect(Math.abs(denyBox.height - grantBox.height)).toBeLessThan(2);
   });
 
   test('denial persists and never loads Google', async ({ context, page }) => {

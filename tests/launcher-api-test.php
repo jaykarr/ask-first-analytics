@@ -6,6 +6,9 @@
 declare(strict_types=1);
 
 define('ABSPATH', __DIR__ . '/');
+defined('WP_PLUGIN_DIR') || define('WP_PLUGIN_DIR', dirname(__DIR__));
+defined('WPMU_PLUGIN_DIR') || define('WPMU_PLUGIN_DIR', dirname(__DIR__));
+defined('WP_DEBUG') || define('WP_DEBUG', false);
 
 $GLOBALS['afa_launcher_filter'] = null;
 $GLOBALS['afa_registered_block'] = null;
@@ -15,12 +18,21 @@ function plugin_dir_path(string $file): string
     return dirname($file) . '/';
 }
 
+function plugin_basename(string $file): string
+{
+    return 'ask-first-analytics/' . basename($file);
+}
+
 function plugin_dir_url(string $file): string
 {
     return 'https://site.test/wp-content/plugins/ask-first-analytics/';
 }
 
 function add_action(mixed ...$args): void
+{
+}
+
+function add_filter(mixed ...$args): void
 {
 }
 
@@ -64,6 +76,34 @@ function esc_html(string $value): string
 function esc_url(string $value): string
 {
     return $value;
+}
+
+function wp_parse_url(string $url, int $component = -1): mixed
+{
+    return parse_url($url, $component);
+}
+
+function is_admin(): bool
+{
+    return false;
+}
+
+function did_action(string $tag): int
+{
+    return 0;
+}
+
+function wp_next_scheduled(string $hook, array $args = []): bool
+{
+    return false;
+}
+
+function wp_schedule_event(mixed ...$args): void
+{
+}
+
+function register_deactivation_hook(mixed ...$args): void
+{
 }
 
 function apply_filters(string $hook, mixed $value, mixed ...$args): mixed

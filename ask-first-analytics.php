@@ -288,25 +288,6 @@ final class Ask_First_Analytics_Plugin
                     >
                         <?php echo esc_html($description); ?>
                     </p>
-                    <div
-                        class="ask-first-analytics-panel__actions"
-                        data-afa-part="actions"
-                    >
-                        <button
-                            class="ask-first-analytics-button ask-first-analytics-button--decision"
-                            type="button"
-                            data-afa-action="grant"
-                        >
-                            <?php esc_html_e('Allow analytics', 'ask-first-analytics'); ?>
-                        </button>
-                        <button
-                            class="ask-first-analytics-button ask-first-analytics-button--decision"
-                            type="button"
-                            data-afa-action="deny"
-                        >
-                            <?php esc_html_e('Continue without analytics', 'ask-first-analytics'); ?>
-                        </button>
-                    </div>
                     <?php if ('' !== $privacy_url) : ?>
                         <a
                             class="ask-first-analytics-policy-link"
@@ -316,6 +297,25 @@ final class Ask_First_Analytics_Plugin
                             <?php esc_html_e('Learn about website privacy', 'ask-first-analytics'); ?>
                         </a>
                     <?php endif; ?>
+                    <div
+                        class="ask-first-analytics-panel__actions"
+                        data-afa-part="actions"
+                    >
+                        <button
+                            class="ask-first-analytics-button ask-first-analytics-button--decision"
+                            type="button"
+                            data-afa-action="deny"
+                        >
+                            <?php esc_html_e('Continue without analytics', 'ask-first-analytics'); ?>
+                        </button>
+                        <button
+                            class="ask-first-analytics-button ask-first-analytics-button--decision"
+                            type="button"
+                            data-afa-action="grant"
+                        >
+                            <?php esc_html_e('Allow analytics', 'ask-first-analytics'); ?>
+                        </button>
+                    </div>
                 </div>
             </section>
 

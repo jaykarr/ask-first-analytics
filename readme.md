@@ -108,8 +108,7 @@ add_filter(
 );
 ```
 
-The initial prompt can be a bottom banner that reserves page space or a corner
-card that floats above the page. Preferences always open in the centered panel.
+The initial prompt defaults to a full-width bottom banner (`banner`) that reserves page space. Alternate floating card layouts (`card-right`, `card-center`, `card-left`) float above the page without altering the page layout. Preferences always open in the centered panel.
 
 ## Sensitive pages
 
@@ -164,6 +163,8 @@ typography. Map a theme's semantic tokens through `--afa-*` custom properties:
   --afa-primary-text: var(--site-on-action, #ffffff);
   --afa-focus: var(--site-focus, #2271b1);
   --afa-radius: var(--site-radius, 0.375rem);
+  --afa-shadow: var(--site-shadow, 0 0.75rem 2.5rem rgb(0 0 0 / 18%));
+  --afa-prompt-shadow: var(--site-prompt-shadow, 0 -0.5rem 1.5rem rgb(0 0 0 / 12%));
   --afa-control-height: 2.75rem;
   --afa-control-padding: 0.75rem 1rem;
   --afa-control-font-size: 0.9375rem;
@@ -175,8 +176,12 @@ typography. Map a theme's semantic tokens through `--afa-*` custom properties:
 
 Use the `--afa-control-*` values for all controls, then override only the
 `--afa-launcher-*` subset when a footer launcher needs different physical
-dimensions. The theme owns appearance only. Do not hide either choice or
+dimensions. Use `--afa-prompt-shadow` to customize top-edge elevation on full-width
+banners. The theme owns appearance only. Do not hide either choice or
 change the component's behavior.
+
+> [!NOTE]
+> **Cascade Layers & Theme Typography Resets**: Because the plugin stylesheet lives in `@layer ask-first-analytics`, any unlayered CSS rules in active themes win over layered rules regardless of selector specificity. Consumer themes with global unlayered tag selectors (e.g. `h1, h2, p { color: ... }`) will override the plugin's `--afa-text`/`--afa-muted` color mapping on bare heading or paragraph elements inside the prompt unless explicitly scoped or re-asserted on `.ask-first-analytics-root`.
 
 ### Stable styling parts
 
