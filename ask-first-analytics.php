@@ -59,6 +59,7 @@ final class Ask_First_Analytics_Plugin
         Ask_First_Analytics_Content_Inventory::register_hooks();
         Ask_First_Analytics_Diagnostics::register_hooks();
         Ask_First_Analytics_Admin_Page::register_hooks();
+        self::register_wp_consent_api();
 
         add_action('init', [self::class, 'register_shortcode']);
         add_action('init', [self::class, 'register_block']);
@@ -178,7 +179,7 @@ final class Ask_First_Analytics_Plugin
         wp_enqueue_script(
             'ask-first-analytics-consent',
             ASK_FIRST_ANALYTICS_URL . 'assets/consent.js',
-            [],
+            self::wp_consent_api_active() ? ['wp-consent-api'] : [],
             self::asset_version($script_path),
             [
                 'in_footer' => true,
@@ -228,6 +229,7 @@ final class Ask_First_Analytics_Plugin
             'sensitiveNotice'    => __('Your choice was saved. Analytics stays off on this page.', 'ask-first-analytics'),
             'unavailableNotice'  => __('Optional analytics is not currently enabled on this site.', 'ask-first-analytics'),
             'promptAnnouncement' => __('A privacy choices prompt is now visible.', 'ask-first-analytics'),
+            'wpConsentApiActive' => self::wp_consent_api_active(),
         ];
 
         /**
@@ -531,6 +533,46 @@ final class Ask_First_Analytics_Plugin
         }
 
         return ASK_FIRST_ANALYTICS_VERSION;
+    }
+
+    /**
+     * Registers compatibility with the WP Consent API when present.
+     *
+     * @see https://wordpress.org/plugins/wp-consent-api/
+     */
+    private static function register_wp_consent_api(): void
+    {
+        $plugin = plugin_basename(ASK_FIRST_ANALYTICS_FILE);
+        add_filter("wp_consent_api_registered_{$plugin}", '__return_true');
+
+        add_action('plugins_loaded', static function (): void {
+            if (! function_exists('wp_add_cookie_info')) {
+                return;
+            }
+
+            wp_add_cookie_info(
+                '_ga',
+                'Google Analytics',
+                'statistics',
+                __('2 years', 'ask-first-analytics'),
+                __('Distinguishes unique visitors.', 'ask-first-analytics')
+            );
+            wp_add_cookie_info(
+                '_ga_*',
+                'Google Analytics',
+                'statistics',
+                __('2 years', 'ask-first-analytics'),
+                __('Maintains session state.', 'ask-first-analytics')
+            );
+        });
+    }
+
+    /**
+     * Returns whether the WP Consent API is available at runtime.
+     */
+    public static function wp_consent_api_active(): bool
+    {
+        return function_exists('wp_has_consent');
     }
 }
 

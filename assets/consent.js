@@ -94,6 +94,17 @@
     return Boolean(config.serviceAvailable && validMeasurementId(config.measurementId));
   }
 
+  /**
+   * Pushes the current consent decision to the WP Consent API when active.
+   */
+  function syncWpConsentApi(choice) {
+    if (!config.wpConsentApiActive || typeof window.wp_set_consent !== 'function') {
+      return;
+    }
+
+    window.wp_set_consent('statistics', choice === 'granted' ? 'allow' : 'deny');
+  }
+
   function setPreferenceInputs() {
     if (!preferencesForm) {
       return;
@@ -389,6 +400,7 @@
 
     removeAnalyticsCookies();
     renderState();
+    syncWpConsentApi('denied');
     announce(config.withdrawnNotice || '');
 
     window.setTimeout(function () {
@@ -419,6 +431,7 @@
     currentState = choice;
     renderState();
     closePreferences();
+    syncWpConsentApi(choice);
 
     if (choice === 'granted') {
       if (config.analyticsAllowed) {
@@ -490,4 +503,25 @@
     getState: function () { return currentState; },
     openPreferences: openPreferences
   });
+
+  /**
+   * Listen for consent changes from an external CMP via the WP Consent API.
+   * If another consent plugin calls wp_set_consent('statistics', 'allow'),
+   * this handler synchronizes Ask First Analytics to match.
+   */
+  if (config.wpConsentApiActive) {
+    document.addEventListener('wp_listen_for_consent_change', function (event) {
+      var detail = event.detail || {};
+
+      if (!detail.hasOwnProperty('statistics')) {
+        return;
+      }
+
+      var externalChoice = detail.statistics === 'allow' ? 'granted' : 'denied';
+
+      if (externalChoice !== currentState) {
+        saveChoice(externalChoice);
+      }
+    });
+  }
 })();

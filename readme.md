@@ -34,6 +34,7 @@ Most consent plugins are designed for advertising networks and retargeting — t
 | **Consent categories** | One: optional analytics | Dozens: necessary, functional, performance, targeting… |
 | **Configuration** | One measurement ID | Cookie audits, vendor mapping, legal templates |
 | **Sensitive page protection** | Built-in | Not available |
+| **WP Consent API** | Built-in (provider + listener) | Varies |
 | **Designed for** | Therapists, healthcare, any privacy-focused site | E-commerce, advertising-driven sites |
 
 If you run a therapy practice, healthcare office, or any site where visitor privacy is paramount and you just want to understand which pages people visit — this plugin is built for you.
@@ -43,6 +44,7 @@ If you run a therapy practice, healthcare office, or any site where visitor priv
 - WordPress 6.8 or newer
 - PHP 8.1 or newer
 - A GA4 web-stream measurement ID beginning with `G-`
+- _(Optional)_ [WP Consent API](https://wordpress.org/plugins/wp-consent-api/) for interoperability with other consent-aware plugins
 
 ## Install
 

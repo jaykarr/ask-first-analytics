@@ -63,6 +63,9 @@ You can mark individual posts/pages as "Sensitive page: disable analytics" in th
 = Does it work with page caching? =
 Yes. Because the consent choice is evaluated in the visitor's browser (using client-side JavaScript and `localStorage`) rather than on the server, the prompt and tag loading work perfectly with full-page caching.
 
+= Does it support the WP Consent API? =
+Yes. When the [WP Consent API](https://wordpress.org/plugins/wp-consent-api/) plugin is installed, Ask First Analytics automatically registers as a consent provider and pushes consent decisions to the shared `statistics` category. This means other plugins that check `wp_has_consent('statistics')` will respect your visitors' choices. If another consent management plugin is providing the banner, Ask First Analytics will listen for its consent changes and synchronize automatically.
+
 = How do updates work? =
 When you materially change the analytics destination, visitor wording, or privacy policy, the plugin automatically invalidates previous consents, prompting returning visitors again to ensure their consent matches your current policies.
 
