@@ -96,6 +96,8 @@ async function signIn(context) {
   if (cookies.length === 0) {
     const page = await context.newPage();
     await page.goto(`${base}/wp-login.php`);
+    // The login page moves the focus shortly after loading, which can disturb the fields.
+    await page.waitForTimeout(400);
     await page.fill('#user_login', 'admin');
     await page.fill('#user_pass', 'admin');
     await Promise.all([page.waitForURL(/wp-admin/, { waitUntil: 'commit' }), page.click('#wp-submit')]);
@@ -328,6 +330,8 @@ test.describe('Owner', () => {
     wp(`if (! get_user_by('login', 'editor')) { wp_create_user('editor', 'editor', 'editor@example.test'); get_user_by('login', 'editor')->set_role('editor'); } return true;`);
     const editorPage = await visitor.newPage();
     await editorPage.goto(`${base}/wp-login.php`);
+    // The login page moves the focus shortly after loading, which can disturb the fields.
+    await editorPage.waitForTimeout(400);
     await editorPage.fill('#user_login', 'editor');
     await editorPage.fill('#user_pass', 'editor');
     await Promise.all([editorPage.waitForURL(/wp-admin/, { waitUntil: 'commit' }), editorPage.click('#wp-submit')]);
