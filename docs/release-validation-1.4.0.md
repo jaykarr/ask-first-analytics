@@ -5,8 +5,8 @@ Tested on 2026-12-24 from the source in this repository.
 | Check | Result |
 |---|---|
 | PHP rules, detection, settings, records and update checks (`npm test`) | Passed |
-| Banner, preferences and tag behavior in Chromium with a stand-in for Google (`npm run test:browser`) | 94 passed |
-| Installed plugin on WordPress 6.8, 6.9 and 7.0.9 (`npm run test:wordpress`) | 27 passed on each |
+| Banner, preferences and tag behavior in Chromium with a stand-in for Google (`npm run test:browser`) | 95 passed |
+| Installed plugin on WordPress 6.8, 6.9 and 7.0.9 (`npm run test:wordpress`) | 28 passed on each |
 | Installed banner at five screen sizes, and sensitive pages (`test:site:ui`, `test:site:controls`) | Passed on WordPress 6.8 |
 | Banner matched to Twenty Fifteen, Seventeen, Twenty-One, Twenty-Four and Twenty-Five, at 1280 and 360 pixels | Equal buttons, no overflow, contrast 10:1 or better |
 

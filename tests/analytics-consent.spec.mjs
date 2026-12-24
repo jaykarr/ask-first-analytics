@@ -1121,6 +1121,18 @@ test.describe('Restricted healthcare collection', () => {
     expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
   });
 
+  test('a private page in one tab stops another tab without BroadcastChannel', async ({ context, page }) => {
+    await storeGrant(context);
+    await context.addInitScript(() => { delete window.BroadcastChannel; });
+    await openHarness(page, { healthcareMode: true }, 'https://site.test/allowed/');
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    const other = await context.newPage();
+    await openHarness(other, { healthcareMode: true, analyticsAllowed: false, sensitiveContext: true }, 'https://site.test/contact/');
+    await waitForDenied(page);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
+    expect(await other.evaluate(() => localStorage.getItem('ask_first_analytics_consent_hold'))).toBe(null);
+  });
+
   test('pageshow rechecks consent version even without a storage event', async ({ context, page }) => {
     await storeGrant(context);
     const requests = await openHarness(page, { healthcareMode: true });

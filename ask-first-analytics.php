@@ -254,7 +254,7 @@ final class Ask_First_Analytics_Plugin
             'qualificationMode'  => Ask_First_Analytics_Verification::qualification_mode(),
             'checkMode'          => $checking,
             // A cached copy of this page must not outlive the checks behind it.
-            'validUntil'         => time() + 7 * DAY_IN_SECONDS,
+            'validUntil'         => $healthcare ? Ask_First_Analytics_Site_Check::valid_until() : time() + 7 * DAY_IN_SECONDS,
             'healthcareMode'     => $healthcare,
             'siteBasePath'       => rtrim((string) wp_parse_url(home_url('/'), PHP_URL_PATH), '/') . '/',
             'approvedPage'       => $healthcare && $decision['allowed']

@@ -113,6 +113,15 @@ final class Ask_First_Analytics_Site_Check
         return $codes;
     }
 
+    /** When the current check result stops counting, unless a newer check replaces it. */
+    public static function valid_until(): int
+    {
+        $status = self::status();
+        $deadline = (int) $status['checked_at'] + self::MAX_AGE;
+
+        return (int) $status['pending_since'] > 0 ? min($deadline, (int) $status['pending_since'] + self::PENDING_LIMIT) : $deadline;
+    }
+
     /** @return array<string, string> */
     public static function pause_labels(): array
     {
@@ -388,7 +397,8 @@ final class Ask_First_Analytics_Site_Check
         self::update_status($changes);
         $now = self::status();
 
-        if ($now['result'] !== $status['result'] || $now['context'] !== $status['context'] || [] !== array_filter(array_column($run['pages'], 'changed'))) {
+        // Pages cached while a check was due expire within a day, so they are replaced as well.
+        if ($now['result'] !== $status['result'] || $now['context'] !== $status['context'] || (int) $status['pending_since'] > 0 || [] !== array_filter(array_column($run['pages'], 'changed'))) {
             self::purge_page_caches();
         }
 

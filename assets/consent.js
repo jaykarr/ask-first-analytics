@@ -615,7 +615,15 @@
       try {
         channel.postMessage(action);
       } catch (error) {
-        // Storage events remain the cross-tab fallback.
+        // Other tabs look again when they are shown.
+      }
+    } else if (action === 'hold') {
+      try {
+        // Writing and removing a value notifies other tabs and leaves nothing behind.
+        window.localStorage.setItem(holdKey, '1');
+        window.localStorage.removeItem(holdKey);
+      } catch (error) {
+        // Other tabs look again when they are shown.
       }
     }
   }
@@ -777,9 +785,18 @@
     }
     renderState();
   }
+  function lookAgain() {
+    if (readHold() && !held) {
+      held = true;
+      stopAnalytics(false);
+    }
+    followOtherTab();
+  }
   window.addEventListener('storage', function (event) {
     if (event.key === config.storageKey) {
       followOtherTab();
+    } else if (event.key === holdKey) {
+      lookAgain();
     }
   });
   if (typeof window.BroadcastChannel === 'function') {
@@ -803,13 +820,12 @@
     }
   }
 
-  // A page restored by the back button keeps its old state, so look again.
-  window.addEventListener('pageshow', function () {
-    if (readHold() && !held) {
-      held = true;
-      stopAnalytics(false);
+  // A page restored by the back button, or a tab left open, keeps its old state.
+  window.addEventListener('pageshow', lookAgain);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') {
+      lookAgain();
     }
-    followOtherTab();
   });
   if (healthcareMode) {
     // Themes that swap pages without loading them show content nobody reviewed under this address.

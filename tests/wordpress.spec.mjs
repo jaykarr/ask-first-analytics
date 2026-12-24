@@ -534,6 +534,16 @@ test('uninstalling removes everything the plugin stored', async () => {
   expect(left).toEqual([[], 0, false, false]);
 });
 
+test('a cached page stops counting when the page check behind it expires', async () => {
+  configure();
+  const left = wp(`$now = time();
+    Ask_First_Analytics_Site_Check::update_status(['checked_at' => $now - 6 * DAY_IN_SECONDS, 'pending_since' => 0]);
+    $old = Ask_First_Analytics_Site_Check::valid_until() - $now;
+    Ask_First_Analytics_Site_Check::update_status(['checked_at' => $now, 'pending_since' => $now - HOUR_IN_SECONDS]);
+    return [$old, Ask_First_Analytics_Site_Check::valid_until() - $now];`);
+  expect(left).toEqual([86400, 23 * 3600]);
+});
+
 test('no PHP warning came from the plugin', async () => {
   const log = (await readLog()).slice(logBefore.length);
   expect(log.split('\n').filter(line => /ask-first-analytics/i.test(line))).toEqual([]);

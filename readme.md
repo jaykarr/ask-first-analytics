@@ -266,7 +266,8 @@ In the browser, `window.AskFirstAnalytics` has `getState()`,
   pages it opens.
 - Single-page navigation is not supported. When a script changes the address,
   analytics stops on that page.
-- A cached page can be up to seven days old before the plugin refuses to use it.
+- A cached page stops counting visits when the page check behind it expires, after
+  seven days at most.
   Known page caches are cleared after changes; clear others yourself.
 - Turning analytics off cannot reach a tab that is already open.
 
