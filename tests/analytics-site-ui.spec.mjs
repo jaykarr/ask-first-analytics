@@ -27,7 +27,7 @@ test.describe('Installed WordPress consent rendering', () => {
       const prompt = page.locator('[data-afa-component="prompt"]');
       await expect(prompt).toBeVisible();
       const config = await page.locator('#ask-first-analytics-config').evaluate(element => JSON.parse(element.textContent));
-      expect(config.pluginVersion, 'Install the current iteration before qualifying its rendering').toBe('1.3.0');
+      expect(config.pluginVersion, 'Install the current iteration before qualifying its rendering').toBe('1.4.0');
       await expectFitsViewport(page, prompt);
       const decisions = prompt.locator('button');
       for (const button of await decisions.all()) await expectUsable(button);

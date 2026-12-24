@@ -1,125 +1,46 @@
-# Healthcare site verification for 1.3.0
+# Healthcare site verification (optional developer test)
 
-Ask First Analytics supports a restricted configuration for reviewed, eligible
-public pages. It does not certify a website as HIPAA compliant. Leave analytics
-off until the site's privacy/security reviewer has accepted the information
-actually disclosed, the Google property configuration, and the deployment.
+This is a deeper test for organizations that want documented evidence. It runs
+the real Google tag on an isolated copy of a site with made-up data. **It is not
+required to use the plugin**, and its record never switches analytics on or off.
+Owners use the page check and browser check in the
+[setup guide](setup-guide.md).
 
-Google prohibits PHI in Analytics and offers no Analytics BAA. Ordinary cookie
-consent is not HIPAA authorization. The limited vacatur identified in HHS's
-tracking guidance does not approve all public healthcare pages. A public page
-still needs a factual review of its content, users, integrations and disclosures.
-See [Google's HIPAA policy](https://support.google.com/analytics/answer/13297105?hl=en)
-and [HHS tracking guidance](https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/hipaa-online-tracking/index.html).
+Nothing here certifies HIPAA compliance. Google does not sign a business
+associate agreement for Analytics and must never receive PHI. A visitor's choice
+is not a HIPAA authorization. See
+[Google's HIPAA policy](https://support.google.com/analytics/answer/13297105?hl=en)
+and [HHS tracking guidance](https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/hipaa-online-tracking/index.html),
+part of which a federal court vacated in *American Hospital Association v.
+Becerra* (N.D. Tex. 2024). Which public pages a practice measures is its own
+decision, made with its own advisers.
 
-## Controls supplied by the plugin
+## What the plugin enforces, and what it cannot see
 
-Restricted healthcare mode is on by default, including upgrades. Existing
-consent and old exclusions are not page approval or property verification.
-Analytics remains blocked until a current review and real-tag acceptance record
-exist. Turning off restricted mode is an explicit decision for other uses; it
-removes these healthcare gates and is not an alternative healthcare approval.
+Always enforced while healthcare protections are on: page-by-page inclusion bound
+to the page's content, automatic exclusion of forms, sign-in and portal pages, the
+session-long pause, the neutral payload, the page check and the browser check.
 
-Only individually reviewed, published public content can collect. Approval is
-bound to the current content and relevant template, slug and configuration.
-New or changed content needs review again. Request denials, sensitive editor
-flags, path/block exclusions and integration denials always override approval.
-Search, queries, protected/private content, authenticated/patient contexts and
-patient workflows must remain off. Built-in recognition is a guard; the site's
-actual portal, scheduling, embedded forms and return routes still need explicit
-classification and integration.
+Outside its view:
 
-The restricted payload uses `Public page N`, a neutral same-site URL ending in
-`/analytics/page-N/`, and an explicitly empty page referrer. These values are
-set globally, in GA configuration and in the manual page view. Original titles,
-URLs, searches, form values, patient identifiers, user IDs and arbitrary custom
-parameters are not part of the supported payload. Document and tag referrer
-restrictions also reduce HTTP `Referer` disclosure.
+- settings inside the Google account;
+- tags that load later or only for some visitors, and tags on pages the browser
+  check did not open;
+- server-side forwarding, portal and scheduler systems on other domains, and
+  CDN or host injection;
+- a cache that serves pages before WordPress runs.
 
-This is data minimization, not HIPAA de-identification. Google still receives
-network/device information and its SDK may generate browser/session identifiers
-and automatic events. The receiving site, neutral page mapping and surrounding
-context may still matter. De-identification needs its own supported analysis;
-see [HHS de-identification guidance](https://www.hhs.gov/hipaa/for-professionals/special-topics/de-identification/index.html).
+Integrate a portal or scheduler that runs on the same site: return `true` from
+`ask_first_analytics_sensitive_context` while its session is active, and call
+`window.AskFirstAnalytics.suppress()` before showing sensitive content without a
+page load. Both pause the rest of the browser session. Put integration versions,
+never visitor data, into `ask_first_analytics_review_context`.
 
-Saved visitor preference is distinct from permission to collect on the current
-page. A patient workflow creates a persistent browser-local hold,
-including later public pages, tabs and future sessions until a controlled
-site-data reset. There is no automatic resume API. Portal
-and scheduler integrations must also deny server-side collection while a
-patient session exists, even when WordPress considers the visitor logged out.
-Use `ask_first_analytics_sensitive_context` to return `true` while the site's
-trusted portal/scheduler session or patient context is active; this supplies the
-initial server denial and browser session hold. `ask_first_analytics_allowed`
-can add further denials. Call `window.AskFirstAnalytics.suppress()` **before**
-displaying sensitive content and only after the API has initialized. Calling an
-optional API before the footer script exists is not a reliable hold. Supply
-`ask_first_analytics_review_context` with stable integration versions/configuration
-hashes so those changes invalidate approvals; never put patient/visitor/session
-identifiers or per-visitor state into that review context.
-Saved preference is available through `getState()`; `getEffectiveState()` and
-`isSuppressed()` describe current eligibility. These client APIs do not replace
-the server denial or protect tags installed by other software. Clearing the hold
-requires a controlled reset of browser site data after safe context has been
-re-established; consent grant alone does not clear it. Re-qualify that workflow.
-
-Dynamic navigation is unsupported. History, query or fragment changes suppress
-analytics; an already loaded tag is followed by a document reload. Sites using
-SPA navigation must keep analytics off unless a later release supplies and
-qualifies a complete navigation integration. Withdrawal disables collection
-before cleanup, clears accessible GA cookies, synchronizes restrictions with
-the WP Consent API and reloads a tag-free document. A blocked storage write
-cannot authorize analytics. Tags from other plugins may ignore these controls.
-
-## What the site must verify
-
-The plugin stores a human review and evidence references. It does not log in to
-Google or independently verify the property using a Google API. A checkbox is
-an attestation by the named reviewer; passing site traffic evidence is an
-additional requirement. The recorded state can be unverified, verified or
-stale. Verification is invalid after relevant build, settings or approved-content
-changes, and acceptance evidence expires. Recheck external settings whenever
-someone changes the Google property or related integrations; those remote
-changes are not automatically observable by this plugin.
-
-Record the exact Google property ID, web-stream ID, measurement ID, reviewer,
-review date, evidence reference and legal/risk review reference. Inspect the
-actual selected stream, not another property with a similar name. Require:
-
-- Enhanced measurement off, including browser-history page views, form
-  interactions, site search, outbound clicks, downloads, video and scrolls.
-- Google Signals, granular location/device collection, user-provided data, user IDs, advertising personalization,
-  advertising audiences and relevant Ads connections off; no patient-based
-  audiences or identifiers in any Google integration.
-- No cross-domain connections to portal or scheduling systems; no custom events,
-  user properties, custom parameters, server/container tags or other destinations
-  that defeat the approved payload and consent restrictions.
-- A documented page inventory, patient-session denial integration, Google tag
-  inventory, public Google disclosure, retention/access configuration and review
-  of applicable privacy requirements.
-
-`send_page_view: false` alone does not disable browser-history page views; this
-also requires a stream setting. See [Google's page-view documentation](https://developers.google.com/analytics/devguides/collection/ga4/views).
-
-The plugin's HTML scan checks configuration and rendered HTML. It does not run
-scripts, discover every delayed tag, inspect network transmissions, verify
-Google settings or prove absence of PHI. Record those limits alongside its
-result. A source test, ZIP build or GA Realtime view is also insufficient on its
-own.
-
-Restricted responses request `Cache-Control: private, no-store` and vary by
-cookie, but an upstream cache can serve a document before WordPress runs or
-ignore those headers. Configure page/CDN caches to bypass healthcare documents,
-authenticated/patient context and review-sensitive variants, and verify the
-actual responses with synthetic sessions. The HTML scan is capped at 100
-targets; a partial or stale scan does not unlock collection. More targets need
-a bounded site review strategy before enabling this release.
-
-## Commissioning without a production bypass
+## Preparing the copy
 
 1. Inventory tags in themes, plugins, builders, Site Kit, GTM, embeds, CDN/host
    injection and server-side tagging. Remove competing analytics and advertising
-   tags. Keep the analytics master switch off while preparing the review.
+   tags. Keep analytics off while preparing the test.
 2. Review every candidate public post/page. Approve only eligible content;
    explicitly exclude all patient workflows, confirmations, portal/login/account
    routes, search, personalized content and embedded patient forms. Integrate
@@ -134,24 +55,19 @@ a bounded site review strategy before enabling this release.
    and the intended exclusion targets.
 5. In that **non-production** WordPress environment (`local`, `development` or
    `staging`), temporarily set `ASK_FIRST_ANALYTICS_QUALIFICATION` to `true` in
-   trusted server configuration. This permits qualification before an acceptance
-   receipt exists while preserving all other policy gates. It does not override
-   unapproved pages or work in the `production` environment. Enable collection
-   for this controlled test only.
-6. Run the real-tag suite below, covering every currently approved path. Resolve
-   failures and review the network evidence. Import its successful acceptance
-   receipt and complete the separate human review, evidence and settings fields.
-   The example review JSON is a worksheet; it is not an acceptance receipt.
-7. Acceptance is bound to the **exact site origin**. A receipt for a separate
-   staging subdomain is useful evidence but cannot unlock the production origin.
-   Commission on the intended origin before introducing live users/data, using
-   an isolated synthetic non-production deployment. Do not relabel an active
-   patient site as staging to bypass the verification gate. If the target origin
-   cannot be commissioned safely, keep Google Analytics disabled there.
-8. Before live use, remove the qualification constant, set the correct production
-   environment, confirm current build/settings/content, re-run the HTML scan,
-   purge page/CDN caches and complete the site acceptance checklist. Confirm the
-   administrator shows current verification before enabling production analytics.
+   trusted server configuration. This replaces the browser check for the test and
+   preserves every other gate. It does not override pages that are not included
+   and does nothing in the `production` environment. Turn analytics on for this
+   controlled test only.
+6. Run the real-tag suite below, covering every included path. Resolve failures
+   and review the network evidence. To keep a record on the site, open
+   **Advanced > Developer test record**, load the receipt and complete the
+   review fields. The example review JSON is a worksheet, not a receipt.
+7. A receipt is bound to the **exact site origin**. One from a staging subdomain
+   is useful evidence but cannot be recorded for the production origin. Never
+   relabel an active patient site as staging.
+8. Before live use, remove the qualification constant, set the correct
+   environment, purge caches, and run the page check and browser check.
 
 The plugin verifies receipt structure, origin, destination, build, path coverage,
 age and the actual captured review context hash against its current fingerprint.
@@ -251,7 +167,7 @@ the provider or replace real-tag acceptance.
 ## Site acceptance checklist
 
 Record a reviewer, date and evidence reference for each item; unresolved items
-mean keep analytics off. The automated receipt covers a subset of this review.
+are a reason to keep analytics off. The automated receipt covers a subset.
 
 - [ ] Exact deployed plugin/source/package identified; same origin, configuration,
       templates and approved content as the reviewed receipt; receipt age within
@@ -273,8 +189,8 @@ mean keep analytics off. The automated receipt covers a subset of this review.
       external consent provider behavior tested. Static HTML findings resolved.
 - [ ] Public notice explicitly identifies Google; risk/legal review and retention,
       access, shutoff and incident responsibilities documented.
-- [ ] Qualification removed before live use; current verification shown; page/CDN
-      caches purged; responsible owner assigned to re-review changes.
+- [ ] Qualification removed before live use; page and browser checks passed;
+      page/CDN caches purged; responsible owner assigned to re-review changes.
 
 ## Risk-analysis worksheet
 
@@ -300,7 +216,7 @@ alone does not establish de-identification. [HHS tracking guidance](https://www.
 
 ## Incident shutoff and recovery
 
-1. Disable the plugin's analytics master switch. Remove/disable competing tag
+1. Choose **Turn off** on the Status tab. Remove/disable competing tag
    sources, GTM/server-side containers and host/CDN injection as applicable.
    Purge every page/CDN cache. Verify with actual browsers that collection has
    stopped, including previously open tabs and delayed requests. Server disable
@@ -314,5 +230,5 @@ alone does not establish de-identification. [HHS tracking guidance](https://www.
    Record the administrator's action and outcome reference. Deletion is not a
    substitute for incident assessment or proof that disclosure never occurred.
    [Google's policy/deletion guidance](https://support.google.com/analytics/answer/13297105?hl=en).
-4. Resolve the cause, invalidate stale review, repeat commissioning and obtain
-   new site acceptance before enabling collection again.
+4. Resolve the cause, then run the page check and browser check before turning
+   analytics on again. Repeat the developer test if your organization relies on it.

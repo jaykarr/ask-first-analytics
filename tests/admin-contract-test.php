@@ -239,6 +239,7 @@ foreach ([
     'A referrer'                         => ['allowed' => ['hits' => [['dr' => 'https://site.test/anxiety/'] + $hit]] + $good['allowed']],
     'A different destination'            => ['allowed' => ['hits' => [['tid' => 'G-OTHER'] + $hit]] + $good['allowed']],
     'Enhanced measurement events'        => ['allowed' => ['hits' => [$hit, ['en' => 'scroll'] + $hit]] + $good['allowed']],
+    'another tracker on a kept-off page' => ['excluded' => ['opened' => true, 'trackers' => ['meta']]],
     'Google on a kept-off page'          => ['excluded' => ['opened' => true, 'trackers' => ['google']]],
     'Google right after a kept-off page' => ['held' => ['opened' => true, 'trackers' => ['google']]],
     'Google after withdrawal'            => ['withdrawn' => ['trackers' => ['google']] + $good['withdrawn']],

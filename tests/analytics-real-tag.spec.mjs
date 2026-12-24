@@ -176,7 +176,7 @@ async function openTracked(browser, url, allEvidence, forbiddenMeasurementId) {
 }
 
 function checkConfiguration(config, settings, approved) {
-  expect(config.pluginVersion).toBe('1.3.0');
+  expect(config.pluginVersion).toBe('1.4.0');
   expect(config.healthcareMode).toBe(true);
   expect(config.qualificationMode).toBe(true);
   expect(['local', 'development', 'staging']).toContain(config.environment);
@@ -489,8 +489,8 @@ test.describe('real Google tag site acceptance', () => {
       run = await open(settings.approvedPaths[0], true);
       await grant(run, settings);
       const historyStart = run.records.length;
-      await run.page.evaluate(value => history.pushState({}, '', `${location.pathname}#${value}`), canary);
-      await expect.poll(() => run.page.evaluate(() => window.AskFirstAnalytics?.isSuppressed()).catch(() => false), { timeout: 10000 }).toBe(true);
+      await run.page.evaluate(value => history.pushState({}, '', `${location.pathname}?${value}`), canary);
+      await expect.poll(() => run.page.evaluate(() => window.AskFirstAnalytics?.getEffectiveState()).catch(() => ''), { timeout: 10000 }).toBe('denied');
       await run.page.waitForTimeout(observeMs);
       await run.flush();
       expect(run.records.slice(historyStart)).toEqual([]);

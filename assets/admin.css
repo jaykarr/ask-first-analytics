@@ -32,6 +32,8 @@
 .afa-form { max-width: 760px; }
 .afa-form p.submit { margin: 0; padding: 8px 0 0; }
 
+.afa-admin fieldset { min-width: 0; }
+.afa-admin :is(input, select, textarea) { box-sizing: border-box; max-width: 100%; }
 .afa-field { border: 0; margin: 0 0 18px; padding: 0; }
 .afa-field > label, .afa-field > legend, .afa-choices > legend { display: block; font-weight: 600; margin-bottom: 6px; padding: 0; }
 .afa-field :is(input, textarea, select) { max-width: 100%; }
@@ -102,4 +104,5 @@
 @media (max-width: 600px) {
     .afa-panel { padding: 16px; }
     .afa-list__row { grid-template-columns: minmax(0, 1fr); }
+    .afa-admin .button { height: auto; max-width: 100%; white-space: normal; }
 }

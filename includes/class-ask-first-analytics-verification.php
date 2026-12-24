@@ -391,7 +391,7 @@ final class Ask_First_Analytics_Verification
 
     private static function redirect(string $result): void
     {
-        wp_safe_redirect(add_query_arg('afa_review', $result, Ask_First_Analytics_Admin_Page::url('advanced')) . '#afa-evidence');
+        wp_safe_redirect(add_query_arg('afa_review', $result, Ask_First_Analytics_Admin_Page::url('advanced')) . ('failed' === $result ? '#afa-review-errors' : '#afa-evidence'));
         exit;
     }
 }

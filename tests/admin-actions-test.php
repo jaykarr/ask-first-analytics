@@ -81,7 +81,8 @@ function home_url(string $path = '/'): string { return 'https://site.test' . $pa
 function wp_parse_url(string $url, int $component = -1): mixed { return parse_url($url, $component); }
 function apply_filters(string $hook, mixed $value, mixed ...$args): mixed { return $value; }
 function get_plugins(): array { return []; }
-function get_post_field(string $key, int $id): string { return ''; }
+function get_post_field(string $key, int $id, string $context = 'display'): string { return (string) (get_post($id)?->$key ?? ''); }
+function get_posts(array $args): array { return array_keys($GLOBALS['posts']); }
 function get_post(int $id): ?WP_Post { return $GLOBALS['posts'][$id] ?? null; }
 function get_post_types(array $args, string $output): array { return ['page' => 'page', 'post' => 'post', 'attachment' => 'attachment']; }
 function get_permalink(int|WP_Post $post): string { return 'https://site.test/public-' . ($post instanceof WP_Post ? $post->ID : $post) . '/'; }
@@ -132,6 +133,9 @@ final class Ask_First_Analytics_Healthcare {
     public const SERVICE_META_KEY = 'service_page';
     public const CONFIRMED_OPTION = 'confirmed_findings';
     public static function approved_posts(): array { return $GLOBALS['pages']; }
+    public static function reviewed_ids(): array { return array_keys($GLOBALS['reviews']); }
+    public static function is_approved(int $id): bool { return 'approved' === ($GLOBALS['reviews'][$id] ?? ''); }
+    public static function payload(int $id): array { return ['page_title' => 'Public page ' . $id]; }
     public static function site_confirmations(): array { return get_option(self::CONFIRMED_OPTION, []); }
     public static function findings(int $id): array {
         return array_values(array_filter($GLOBALS['findings'][$id] ?? [], static fn (array $finding): bool
@@ -294,6 +298,12 @@ check(1 === Ask_First_Analytics_Content_Inventory::apply_bulk_action('revoke', [
 check([] !== Ask_First_Analytics_Content_Inventory::apply_bulk_action('approve', [])['errors'], 'Empty selections receive an actionable message.');
 check(1 === Ask_First_Analytics_Content_Inventory::apply_bulk_action('unknown', [30])['failed'], 'Unknown actions cannot silently succeed.');
 check(501 === Ask_First_Analytics_Content_Inventory::apply_bulk_action('exclude', range(1, 501))['failed'], 'An oversized bulk action changes no content.');
+$GLOBALS['reviews'] = [10 => 'approved', 20 => 'stale'];
+$GLOBALS['posts'][30]->post_title = '=HYPERLINK("https://example.com")';
+$key = array_column(Ask_First_Analytics_Content_Inventory::page_key(), null, 0);
+check(['Public page 10', 'Public information', 'https://site.test/public-10/', 'Yes'] === $key['Public page 10'], 'The lookup joins the neutral name to the title and address.');
+check('No' === $key['Public page 20'][3], 'The lookup keeps pages that no longer count.');
+check("'=HYPERLINK" === substr($key['Public page 30'][1], 0, 11), 'A title cannot run as a spreadsheet formula.');
 $_POST = ['bulk_operation' => 'approve', 'content_ids' => [40], 'return_to' => 'setup'];
 run_handler([Ask_First_Analytics_Content_Inventory::class, 'handle_bulk_action']);
 check(str_contains($GLOBALS['redirect'], 'tab=setup&step=pages'), 'During setup, page decisions return to the same step.');
@@ -311,4 +321,8 @@ $GLOBALS['nonce_valid'] = true;
 $GLOBALS['can_manage'] = false;
 check(str_contains(run_handler([Ask_First_Analytics_Content_Inventory::class, 'handle_bulk_action']), 'permission'), 'Bulk handlers retain the administrator capability guard.');
 check(1 === Ask_First_Analytics_Content_Inventory::apply_bulk_action('exclude', [10])['failed'], 'The factored bulk operation also denies non-administrators.');
+check(str_contains(run_handler([Ask_First_Analytics_Content_Inventory::class, 'handle_page_key']), 'permission'), 'The lookup download requires an administrator.');
+$GLOBALS['can_manage'] = true;
+$GLOBALS['nonce_valid'] = false;
+check('invalid nonce' === run_handler([Ask_First_Analytics_Content_Inventory::class, 'handle_page_key']), 'The lookup download requires a nonce.');
 fwrite(STDOUT, "Ask First Analytics admin actions passed ($count).\n");

@@ -11,7 +11,7 @@
     "test:real-tag": "playwright test tests/analytics-real-tag.spec.mjs",
     "test:policy": "php tests/page-policy-test.php",
     "test:admin": "php tests/admin-contract-test.php && php tests/admin-actions-test.php && php tests/launcher-api-test.php",
-    "test:admin:ux": "playwright test tests/admin-ux.spec.mjs",
+    "test:wordpress": "playwright test tests/wordpress.spec.mjs",
     "build:zip": "bash bin/build-zip.sh"
   },
   "devDependencies": { "playwright": "1.62.1", "@axe-core/playwright": "4.11.3" }

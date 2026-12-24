@@ -3,7 +3,8 @@ import { test, expect } from 'playwright/test';
 import { isGoogleTrackingRequest } from './fixtures/real-tag-wire.mjs';
 
 const siteUrl = process.env.AFA_SITE_UI_URL;
-const sensitivePaths = ['/apply/', '/apply/?pathway=consult', '/apply/group-kap/', '/events/my-bookings/', '/contact/', '/fall-group-kap-2026-next-steps/'];
+// Pages of the tested site that must stay off, as a JSON array of paths.
+const sensitivePaths = JSON.parse(process.env.AFA_SENSITIVE_PATHS || '["/contact/"]');
 
 test.describe('Protected installed-site consent checks', () => {
   test.skip(!siteUrl, 'Set AFA_SITE_UI_URL to the local test origin.');
@@ -29,7 +30,7 @@ test.describe('Protected installed-site consent checks', () => {
     expect(response?.ok(), 'The workflow must exist and respond successfully.').toBe(true);
     expect(page.url()).toBe(url);
     const config = await page.locator('#ask-first-analytics-config').evaluate(element => JSON.parse(element.textContent));
-    expect(config.pluginVersion).toBe('1.3.0');
+    expect(config.pluginVersion).toBe('1.4.0');
     expect(config.healthcareMode).toBe(true);
     expect(config.analyticsAllowed, 'These protected checks require collection to remain gated.').toBe(false);
     return config;

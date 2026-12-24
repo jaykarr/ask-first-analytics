@@ -55,6 +55,11 @@
         update();
     });
 
+    // The two checks use the same server state, and one of them reloads the screen.
+    const checkButtons = document.querySelectorAll('[data-afa-page-check] [data-afa-start], [data-afa-browser-check] [data-afa-start]');
+    const available = Array.from(checkButtons).filter((button) => ! button.disabled);
+    const lockChecks = (locked) => available.forEach((button) => { button.disabled = locked; });
+
     /* Page check: the server works in short batches until it is done. */
 
     document.querySelectorAll('[data-afa-page-check]').forEach((box) => {
@@ -62,7 +67,7 @@
         const progress = box.querySelector('[data-afa-progress]');
 
         const run = async (restart) => {
-            button.disabled = true;
+            lockChecks(true);
             progress.textContent = messages.checkStarting;
 
             try {
@@ -91,7 +96,7 @@
             } catch (error) {
                 progress.textContent = error.message || messages.checkFailed;
             }
-            button.disabled = false;
+            lockChecks(false);
         };
 
         button.addEventListener('click', () => run(true));
@@ -233,7 +238,7 @@
         };
 
         button.addEventListener('click', async () => {
-            button.disabled = true;
+            lockChecks(true);
 
             try {
                 await check();
@@ -242,7 +247,7 @@
             } catch (error) {
                 holder.replaceChildren();
                 progress.textContent = error.message || messages.checkFailed;
-                button.disabled = false;
+                lockChecks(false);
             }
         });
     });

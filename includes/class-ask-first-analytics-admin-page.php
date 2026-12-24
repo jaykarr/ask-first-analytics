@@ -456,7 +456,7 @@ final class Ask_First_Analytics_Admin_Page
             <input type="hidden" name="tab" value="<?php echo $setup ? 'setup' : 'pages'; ?>">
             <?php if ($setup) : ?><input type="hidden" name="step" value="pages"><?php endif; ?>
             <label><span class="screen-reader-text"><?php esc_html_e('Search pages', 'ask-first-analytics'); ?></span>
-                <input type="search" name="s" value="<?php echo esc_attr($request['s']); ?>" placeholder="<?php esc_attr_e('Search pages', 'ask-first-analytics'); ?>"></label>
+                <input type="search" name="s" value="<?php echo esc_attr($request['s']); ?>" placeholder="<?php echo $healthcare ? esc_attr__('Title or “Public page 12”', 'ask-first-analytics') : esc_attr__('Search pages', 'ask-first-analytics'); ?>"></label>
             <label><span class="screen-reader-text"><?php esc_html_e('Content type', 'ask-first-analytics'); ?></span>
                 <select name="content_type">
                     <option value=""><?php esc_html_e('Pages, posts and everything else', 'ask-first-analytics'); ?></option>
@@ -472,7 +472,7 @@ final class Ask_First_Analytics_Admin_Page
             'changed'  => [__('Changed since you included them', 'ask-first-analytics'), __('These stopped counting visits. Look again, then include them.', 'ask-first-analytics'), $include + ['revoke' => __('Leave off', 'ask-first-analytics')]],
             'ready'    => [__('Ready for you to review', 'ask-first-analytics'), __('No forms, booking links or portals were found.', 'ask-first-analytics'), $include + ['exclude' => __('Keep off', 'ask-first-analytics')]],
             'look'     => [__('Worth a closer look', 'ask-first-analytics'), __('Usually fine, but check the reason first. Including a page records that you looked at what is listed.', 'ask-first-analytics'), $include + ['exclude' => __('Keep off', 'ask-first-analytics')]],
-            'included' => [__('Included', 'ask-first-analytics'), __('Google sees these under a neutral name such as “Public page 12”.', 'ask-first-analytics'), ['revoke' => __('Stop including', 'ask-first-analytics')]],
+            'included' => [__('Included', 'ask-first-analytics'), __('Google never sees the real title or address, only the neutral name shown here.', 'ask-first-analytics'), ['revoke' => __('Stop including', 'ask-first-analytics')]],
             'off'      => [__('Kept off', 'ask-first-analytics'), __('These never count visits, and visiting a form, intake or portal page keeps analytics off until the visitor closes their browser.', 'ask-first-analytics'), ['include' => __('Undo my “keep off”', 'ask-first-analytics')]],
         ] : [
             'included' => [__('Can count visits', 'ask-first-analytics'), '', ['exclude' => __('Keep off', 'ask-first-analytics')]],
@@ -482,7 +482,7 @@ final class Ask_First_Analytics_Admin_Page
         foreach ($groups as $id => [$title, $help, $actions]) {
             if ([] !== $list['groups'][$id]) {
                 if ('exclude' === $settings['service_pages'] && $healthcare) {
-                    $actions += 'off' === $id ? ['not_service' => __('Not about a service', 'ask-first-analytics')] : ['service' => __('This is about a service', 'ask-first-analytics')];
+                    $actions += 'off' === $id ? ['not_service' => __('This is not about a service', 'ask-first-analytics')] : ['service' => __('This is about a service', 'ask-first-analytics')];
                 }
                 self::render_page_group($id, $title, $help, $actions, $list['groups'][$id], $setup);
             }
@@ -561,8 +561,10 @@ final class Ask_First_Analytics_Admin_Page
                             <?php if ($selectable) : ?><input type="checkbox" name="content_ids[]" value="<?php echo esc_attr((string) $item['id']); ?>" data-afa-row-checkbox><?php endif; ?>
                             <span><?php echo esc_html($item['title']); ?></span>
                         </label>
-                        <span class="afa-list__why"><?php echo esc_html(implode(' ', $item['reasons'])); ?>
-                            </span>
+                        <span class="afa-list__why"><?php echo esc_html('' !== $item['reported_as']
+                            /* translators: %s: Neutral page name. */
+                            ? sprintf(__('“%s” in Google Analytics.', 'ask-first-analytics'), $item['reported_as']) . ' ' . implode(' ', $item['reasons'])
+                            : implode(' ', $item['reasons'])); ?></span>
                         <a class="afa-list__open" href="<?php echo esc_url($item['url']); ?>" target="_blank" rel="noopener"><?php esc_html_e('Open page', 'ask-first-analytics'); ?><span class="screen-reader-text"> <?php echo esc_html($item['title']); ?></span></a>
                         <?php if ([] !== $item['seen']) : ?><input type="hidden" name="seen[<?php echo esc_attr((string) $item['id']); ?>]" value="<?php echo esc_attr(implode(' ', $item['seen'])); ?>"><?php endif; ?>
                     </li>
@@ -577,6 +579,9 @@ final class Ask_First_Analytics_Admin_Page
                     <button type="submit" name="bulk_operation" value="<?php echo esc_attr($operation); ?>" class="button<?php echo 'approve' === $operation ? ' button-primary' : ''; ?>" data-afa-bulk-submit><?php echo esc_html($label); ?></button>
                 <?php endforeach; ?>
                 <span data-afa-selection-status role="status"></span>
+                <?php if ('included' === $id && '' !== $items[0]['reported_as']) : ?>
+                    <a class="afa-list__open" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=ask_first_analytics_page_key'), 'ask_first_analytics_page_key')); ?>"><?php esc_html_e('Download names, titles and addresses (CSV)', 'ask-first-analytics'); ?></a>
+                <?php endif; ?>
             </div>
         </form>
         <?php

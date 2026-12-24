@@ -211,6 +211,11 @@ final class Ask_First_Analytics_Owner_Check
             $add(in_array('google', $trackers('excluded'), true) ? 'fail' : 'pass', in_array('google', $trackers('excluded'), true)
                 ? __('Google was contacted on a page that should stay off.', 'ask-first-analytics')
                 : __('On a kept-off page: Google was not contacted, even after Allow.', 'ask-first-analytics'));
+            $others = array_diff($trackers('excluded'), ['google']);
+            if ($healthcare && [] !== $others) {
+                /* translators: %s: Names of tracking services. */
+                $add('fail', sprintf(__('On a kept-off page: your site contacted %s. Something else on your site loads it.', 'ask-first-analytics'), $names($others)));
+            }
             if ($healthcare && ! empty($seen['held']['opened'])) {
                 $add(in_array('google', $trackers('held'), true) ? 'fail' : 'pass', in_array('google', $trackers('held'), true)
                     ? __('Analytics started again right after a kept-off page.', 'ask-first-analytics')

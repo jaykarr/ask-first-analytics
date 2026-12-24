@@ -80,7 +80,7 @@ final class Ask_First_Analytics_Notices
         foreach (Ask_First_Analytics_Healthcare::reviewed_ids() as $post_id) {
             $review = Ask_First_Analytics_Healthcare::review_for_post($post_id);
             if ('stale' === $review['status']) {
-                $changed[] = get_the_title($post_id);
+                $changed[] = (string) get_post_field('post_title', $post_id, 'raw');
             } elseif (strtotime((string) $review['reviewed_at']) < time() - Ask_First_Analytics_Healthcare::REVIEW_REMINDER_AGE) {
                 ++$old;
             }

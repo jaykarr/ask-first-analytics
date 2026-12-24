@@ -121,7 +121,7 @@ final class Ask_First_Analytics_Signals
     private const SERVICE_WORDS = '/(?<![\p{L}\p{N}])(?:services?|special(?:ty|ties|i[sz]ations?)|treatments?|therap(?:y|ies)|psychotherap(?:y|ies)|counsell?ing|coaching|psychiatry|medications?|medication management|testing|evaluations?|assessments?|intensives?|retreats?|groups?|workshops?|couples?|marriage|premarital|famil(?:y|ies)|child(?:ren)?|teens?|adolescents?|perinatal|postpartum|anxiety|depression|depressed|trauma|ptsd|cptsd|ocd|adhd|autism|autistic|bipolar|grief|loss|addictions?|substance (?:use|abuse)|eating disorders?|panic|phobias?|stress|burnout|abuse|dissociation|insomnia|chronic pain|infertility|emdr|cbt|dbt|ifs|eft|erp|somatic|brainspotting|neurofeedback|hypnotherapy|ketamine|kap|psychedelics?|tms|lgbtq\w*|gender|sex)(?![\p{L}\p{N}])/u';
 
     /** Block namespaces that only provide forms. */
-    private const FORM_NAMESPACES = ['gravityforms', 'wpforms', 'formidable', 'contact-form-7', 'ninja-forms', 'fluent-form',
+    private const FORM_NAMESPACES = ['gravityforms', 'wpforms', 'formidable', 'contact-form-7', 'ninja-forms', 'fluent-form', 'fluentfom',
         'fluentform', 'forminator', 'everest-forms', 'sureforms', 'srfm', 'happyforms', 'jotform', 'typeform',
         'gutena-forms', 'weforms', 'caldera-forms', 'metform', 'quform', 'hubspot', 'leadin'];
 

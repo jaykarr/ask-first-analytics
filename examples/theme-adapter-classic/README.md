@@ -4,6 +4,9 @@ This example shows how to make Ask First Analytics match a traditional
 WordPress theme that uses standard CSS values (hex colors, font stacks)
 rather than `theme.json` preset tokens.
 
+Try **Appearance > Match my site** first. This file is for themes that want to
+control the tokens in code.
+
 ## Setup
 
 1. Copy `adapter.css` to your child theme's directory and rename it to

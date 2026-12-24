@@ -1,9 +1,7 @@
 /**
  * Ask First Analytics adapter for page builder themes (Divi, Elementor, etc.).
  *
- * This adapter maps brand tokens and adds targeted defensive rules to prevent
- * builder CSS from overriding the consent UI's focus, sizing, and equal-choice
- * presentation.
+ * This adapter maps brand tokens and sizes a control placed in a builder footer.
  *
  * Enqueue this stylesheet after the plugin's consent stylesheet at priority
  * 110 or later. See README.md for setup instructions.
@@ -31,35 +29,6 @@
   /* Focus and shape */
   --afa-focus: #2ea3f2;
   --afa-radius: 3px;
-}
-
-/*
- * Defensive rules for builder themes that apply broad button/link resets.
- *
- * The plugin stylesheet's @layer keeps its specificity low by design, which
- * allows theme CSS to win. But builder themes can be overly aggressive with
- * global button rules. These selectors ensure the consent UI remains
- * functional and visually balanced.
- *
- * Only include rules that are actually needed for your specific builder.
- * Test by inspecting the computed styles on the consent prompt buttons.
- */
-
-/* Prevent builder themes from flattening button height or adding unexpected
-   padding/margin to the consent controls. */
-.ask-first-analytics-root .ask-first-analytics-button {
-  min-height: var(--afa-control-height, 2.75rem);
-  padding: var(--afa-control-padding, 0.75rem 1rem);
-  font-family: var(--afa-font-body);
-  letter-spacing: normal;
-  text-transform: none;
-}
-
-/* Keep equal visual weight between allow and decline buttons even when
-   builders style all primary buttons differently from secondary ones. */
-.ask-first-analytics-root .ask-first-analytics-button[data-afa-action="deny"] {
-  font-size: var(--afa-control-font-size, 0.9375rem);
-  font-weight: 650;
 }
 
 /* Size the footer launcher to match surrounding footer links. Adjust these

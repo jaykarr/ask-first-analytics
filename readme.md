@@ -1,77 +1,73 @@
 # Ask First Analytics
 
-Consent-first Google Analytics 4 for WordPress, with reviewed public-page
-restrictions for healthcare sites.
+Google Analytics 4 for WordPress sites that ask first, with extra protections
+for health and therapy practices.
 
-Ask First Analytics keeps the Google tag out of the initial document, asks
-visitors before optional analytics loads, stores the choice only in that
-browser's first-party storage, and suppresses analytics on sensitive pages and
-patient workflows. Version 1.3.0 defaults to restricted healthcare mode, including
-upgrades: collection requires current page approval, a human property/risk review
-and a successful real-tag acceptance receipt.
+- Nothing from Google is on the page until a visitor chooses **Allow**.
+- Forms, booking tools, client portals and other private pages never load
+  analytics.
+- On a health or therapy site, only pages you have looked at and included can
+  count a visit, and Google receives a neutral name such as "Public page 12"
+  instead of the real title and address.
+- The banner picks up your site's own colors and corners, and keeps both choices
+  equal and readable.
 
-It does not certify HIPAA compliance. Google prohibits PHI in Analytics and does
-not offer an Analytics BAA; visitor consent is not HIPAA authorization. Each site
-owner must review actual disclosures and deployment behavior. Start with the
-[healthcare verification protocol](docs/healthcare-site-verification.md) and
-[review worksheet](docs/healthcare-review-record.example.json). For the admin
-setup and maintenance flow, see [admin journeys](docs/admin-user-journeys.md).
+The plugin does not certify HIPAA compliance. Google does not sign a business
+associate agreement for Analytics and must never receive patient information. A
+visitor's Allow is a courtesy to the visitor, not a HIPAA authorization. The
+decision to use analytics on a public page stays with the practice.
 
 ## Screenshots
 
-| Consent prompt | Preference panel |
+| Banner | Guided setup |
 |---|---|
-| ![Consent prompt](assets/screenshots/screenshot-1.jpg) | ![Preference panel](assets/screenshots/screenshot-2.jpg) |
+| ![Banner on a therapy site](assets/screenshots/screenshot-1.jpg) | ![Matching the banner to the site](assets/screenshots/screenshot-2.jpg) |
 
-| Admin settings | Content inventory |
+| Choosing pages | Checks |
 |---|---|
-| ![Admin settings](assets/screenshots/screenshot-3.jpg) | ![Content inventory](assets/screenshots/screenshot-4.jpg) |
-
-## Why Ask First Analytics?
-
-The plugin supplies one optional analytics choice, accessible theme-integrated
-controls, deny-only page policy and WP Consent API integration. Restricted mode
-adds positive page approval, neutral page metadata, patient-session suppression
-and a review gate. Competing tags and the actual GA SDK require separate network
-verification; the plugin does not control every script installed on a website.
+| ![Page list](assets/screenshots/screenshot-3.jpg) | ![Browser check results](assets/screenshots/screenshot-4.jpg) |
 
 ## Requirements
 
-- WordPress 6.8 or newer
-- PHP 8.1 or newer
-- A GA4 web-stream measurement ID beginning with `G-`
-- _(Optional)_ [WP Consent API](https://wordpress.org/plugins/wp-consent-api/) for interoperability with other consent-aware plugins
+- WordPress 6.8 or newer and PHP 8.1 or newer with the DOM extension
+- A GA4 measurement ID beginning with `G-`
+- _(Optional)_ [WP Consent API](https://wordpress.org/plugins/wp-consent-api/)
+  to share the visitor's choice with other plugins
 
 ## Install
 
-1. Inventory every existing source of Google Analytics or Google Tag Manager
-   code.
-2. Install the versioned ZIP through **Plugins -> Add Plugin -> Upload Plugin**.
-3. Activate **Ask First Analytics**.
-4. Open **Settings -> Analytics Privacy**.
-5. Add the site's GA4 measurement ID. Review exclusions and individually approve
-   eligible public content; existing pages do not become approved automatically.
-6. Add the persistent control to the site's footer.
-7. Disable every other tag source. If Site Kit is connected, turn off
-   **Place Google Analytics code** while leaving reporting connected.
-8. Review the exact Google property/stream, legal/risk assessment and patient
-   session integrations. Run the rendered-HTML check and resolve competing tags.
-9. Follow the [synthetic commissioning protocol](docs/healthcare-site-verification.md#commissioning-without-a-production-bypass)
-   to run the real Google tag suite before recording site acceptance. A different
-   staging-origin receipt cannot unlock the production origin.
-10. Complete the human review fields and import the passing receipt. Current
-    verification is required for restricted production collection.
-11. Remove qualification configuration, purge page/CDN caches and complete the
-    documented desktop/mobile, integration and site acceptance checks before
-    enabling production analytics.
+1. Remove any other Google Analytics or Tag Manager code. In Site Kit, turn off
+   **Place Google Analytics code**; its reports keep working.
+2. Upload the ZIP under **Plugins > Add Plugin > Upload Plugin** and activate it.
+3. Open **Settings > Ask First Analytics** and follow the four steps:
 
-Upgrades to 1.3.0 fail closed until these reviews exist. Plan the review before
-upgrading a site that relies on existing analytics collection. Turning off
-restricted mode removes healthcare gates and does not approve healthcare use.
+| Step | What happens |
+|---|---|
+| Connect | Paste the measurement ID and follow the short list of Google settings to turn off. |
+| Match your site | The banner preview shows your own home page. Keep the matched colors or pick your own. |
+| Choose pages | The plugin loads your public pages and sorts them: ready to review, worth a closer look, or kept off. Include the ones you looked at. |
+| Check and turn on | Your browser opens the site as a new visitor, makes each choice and lists the tracking services it contacted. When it passes, **Turn on** unlocks. |
 
-## Persistent control
+[The setup guide](docs/setup-guide.md) explains each screen, what pauses
+analytics and how to recover.
 
-In a block theme, add the **Analytics privacy choices** block to a footer or
+### Upgrading from 1.3.0 or earlier
+
+- Every visitor is asked once more.
+- Included pages need one new look, and the two checks need one run. Until then
+  a health or therapy site does not collect.
+- The developer test record is now optional. An old record is kept but no longer
+  switches analytics on or off.
+- Visitors whose browser was paused permanently by 1.3.0 are released.
+- If you restyled the banner with your own CSS selectors, check it. Setting the
+  `--afa-*` properties still works; overriding individual rules now needs more
+  specificity. See [Styling](#styling).
+- To go back, reinstall the earlier ZIP. Settings are kept, but 1.3.0 asks
+  for its own page approvals and site review again.
+
+## The privacy control
+
+Visitors need a way to change their mind. In a block theme, add the **Analytics privacy choices** block to a footer or
 other persistent template part. Its sidebar settings provide a label and
 button-or-link presentation without code.
 
@@ -102,9 +98,8 @@ anchor `href`. Existing no-argument calls remain compatible. The final markup
 passes through `ask_first_analytics_launcher_html` with the normalized
 arguments as the second filter parameter.
 
-If analytics is configured and the theme does not place a control, the plugin
-adds a fixed fallback button at `wp_footer`. Its corner is selectable under
-**Consent prompt** and filterable per site:
+If the theme does not place a control, the plugin adds one. Under **Appearance**
+it can float in either corner or sit below the footer. Code can choose too:
 
 ```php
 add_filter(
@@ -113,240 +108,205 @@ add_filter(
 );
 ```
 
-The initial prompt defaults to a full-width bottom banner (`banner`) that reserves page space. Alternate floating card layouts (`card-right`, `card-center`, `card-left`) float above the page without altering the page layout. Preferences always open in the centered panel.
+The banner can be a full-width bar at the bottom (the default, which reserves
+its own space) or a card on the left, center or right.
 
-## Sensitive pages
+## When analytics stays off
 
-Analytics is always disabled for:
+Always:
 
-- administration, REST, feeds, previews, error pages, and other non-public
-  requests;
-- search, private/password-protected content and non-public posts;
-- logged-in users, patient workflows and query-bearing requests in restricted
-  mode (WordPress login alone does not identify every patient session);
-- configured page IDs, path prefixes, post types, and block names;
-- content marked **Sensitive page: disable analytics**; and
-- requests denied by the site filter.
+- admin, REST, feeds, previews, error pages, search results and private or
+  password-protected content;
+- logged-in users, unless you change that setting;
+- pages, addresses, content types and blocks you excluded, and pages marked
+  **Sensitive page: disable analytics** in the editor.
 
-Restricted mode also requires a current individual approval for a published
-public post/page. Sensitive intake, appointment, confirmation, account and portal
-routes must be reviewed and excluded even when their names evade built-in
-recognition. Content/template/slug changes invalidate affected approval. A
-browser that enters a sensitive workflow remains suppressed on later public
-pages and future sessions until a controlled browser-site-data reset. Integrate external patient sessions with
-`ask_first_analytics_sensitive_context` and stable integration review hashes;
-see the verification protocol.
+With healthcare protections on, which is the default:
 
-The filter is deny-only:
+- pages nobody has included, and included pages whose content changed since;
+- pages with a form that asks for personal details, a sign-in form, a booking or
+  portal embed, or an address such as `/intake` or `/thank-you`. These cannot be
+  included;
+- for the rest of the browser session after a visitor opens a form, intake or
+  portal page. Allow does not end the pause; closing the browser does;
+- everywhere, while the page check sees another tracking service, while it is
+  out of date, or after a settings change until the browser check passes again.
+
+Pages that only link to a booking tool or portal, or have a newsletter or search
+form, ask for a closer look and can be included.
+
+**Leave out service and condition pages** is a switch at the top of **Pages**.
+Off is the standard setting. On is the conservative one: pages about the care you
+provide stay off, following
+[Google's guidance for organizations covered by HIPAA](https://support.google.com/analytics/answer/13297105).
+The plugin guesses from titles and addresses, and you can correct each page.
+
+Site code can only add denials, never remove one:
 
 ```php
 add_filter(
     'ask_first_analytics_allowed',
     static function (bool $allowed, array $context): bool {
-        if (str_starts_with($context['path'], '/private-area')) {
-            return false;
-        }
-
-        return $allowed;
+        return str_starts_with($context['path'], '/private-area') ? false : $allowed;
     },
     10,
     2
 );
 ```
 
-It cannot override a built-in denial.
+If a portal or scheduler runs on your own domain, return `true` from
+`ask_first_analytics_sensitive_context` while a patient session is open, and call
+`window.AskFirstAnalytics.suppress()` before showing sensitive content without a
+page load.
 
-## Theme design system
+## What Google receives
 
-The plugin's stylesheet lives in the `ask-first-analytics` cascade layer.
-Normal, unlayered site CSS therefore wins without specificity escalation. Only
-visibility, fixed positioning, stacking, and visually hidden live-status rules
-retain deliberate `!important` safeguards.
+| | Healthcare protections on | Off |
+|---|---|---|
+| Page title | `Public page 12` | the page's own title |
+| Page address | `/analytics/page-12/` | the address without its query and fragment |
+| Referrer | empty | empty |
+| Events | one `page_view`, plus what Google adds, such as `session_start` | the same |
+| Advertising | denied | denied |
 
-The plugin ships accessible neutral styles and inherits the active theme's
-typography. Map a theme's semantic tokens through `--afa-*` custom properties:
+Google also receives what any request carries, such as the IP address and browser
+type, and sets its own cookies. The neutral name is data minimization, not
+de-identification. **Pages** shows which page each name belongs to, finds a page
+when you search for "Public page 12", and offers the whole list as a CSV.
+
+The plugin turns off automatic page views and Google Signals in the tag itself.
+Enhanced measurement is a setting in your Google account that the plugin cannot
+read, so the browser check looks for its events and says when it is still on.
+
+## Visitor choice
+
+- The choice is stored under `ask_first_analytics_consent` in the visitor's own
+  browser and is never sent to WordPress or a consent service.
+- It is asked again after 12 months, and when the wording, the privacy policy or
+  the measurement ID changes.
+- Turning analytics off stops collection, removes the `_ga` cookies and reloads
+  the page without the tag. If the browser refuses to store a choice, analytics
+  stays off.
+- Global Privacy Control is respected: the visitor is treated as having said no
+  unless they choose Allow themselves.
+- Consent Mode v2 grants `analytics_storage` only.
+- With the WP Consent API, statistics consent is shared only where analytics may
+  run. Other plugins may ignore it.
+
+## Styling
+
+**Appearance** covers most sites: colors and corners sampled from your site,
+neutral colors, or your own. Text that would be hard to read is corrected.
+
+Theme code can set the same properties. Any ordinary rule wins over the
+settings screen:
 
 ```css
 :root {
   --afa-font-body: var(--site-font-body, inherit);
   --afa-font-heading: var(--site-font-display, inherit);
-  --afa-text: var(--site-text, #1d2327);
-  --afa-muted: var(--site-muted, #50575e);
-  --afa-surface: var(--site-surface, #fffdf8);
-  --afa-border: var(--site-border, #8c8f94);
-  --afa-link: var(--site-link, #135e96);
-  --afa-primary-bg: var(--site-action, #1d2327);
-  --afa-primary-text: var(--site-on-action, #ffffff);
-  --afa-focus: var(--site-focus, #2271b1);
-  --afa-radius: var(--site-radius, 0.375rem);
-  --afa-shadow: var(--site-shadow, 0 0.75rem 2.5rem rgb(0 0 0 / 18%));
-  --afa-prompt-shadow: var(--site-prompt-shadow, 0 -0.5rem 1.5rem rgb(0 0 0 / 12%));
-  --afa-control-height: 2.75rem;
-  --afa-control-padding: 0.75rem 1rem;
-  --afa-control-font-size: 0.9375rem;
+  --afa-text: #1d2327;
+  --afa-muted: #50575e;
+  --afa-surface: #fffdf8;
+  --afa-border: #8c8f94;
+  --afa-link: #135e96;
+  --afa-primary-bg: #1d2327;
+  --afa-primary-text: #ffffff;
+  --afa-focus: #2271b1;
+  --afa-radius: 6px;
+  --afa-control-height: 44px;
+  --afa-control-font-size: 15px;
   --afa-launcher-height: var(--afa-control-height);
-  --afa-launcher-padding: var(--afa-control-padding);
-  --afa-launcher-font-size: var(--afa-control-font-size);
+  --afa-launcher-padding: 12px 16px;
+  --afa-launcher-font-size: 15px;
 }
 ```
 
-Use the `--afa-control-*` values for all controls, then override only the
-`--afa-launcher-*` subset when a footer launcher needs different physical
-dimensions. Use `--afa-prompt-shadow` to customize top-edge elevation on full-width
-banners. The theme owns appearance only. Do not hide either choice or
-change the component's behavior.
-
-> [!NOTE]
-> **Cascade Layers & Theme Typography Resets**: Because the plugin stylesheet lives in `@layer ask-first-analytics`, any unlayered CSS rules in active themes win over layered rules regardless of selector specificity. Consumer themes with global unlayered tag selectors (e.g. `h1, h2, p { color: ... }`) will override the plugin's `--afa-text`/`--afa-muted` color mapping on bare heading or paragraph elements inside the prompt unless explicitly scoped or re-asserted on `.ask-first-analytics-root`.
-
-### Stable styling parts
-
-`data-afa-component` and `data-afa-part` are the semver-stable integration
-selectors. Class names are implementation details and may change in a major
-release. Current parts are:
-
-- `[data-afa-component="prompt"]`, `preferences`, and `launcher` for complete
-  components;
-- `[data-afa-part="title"]`, `description`, `actions`, `choice`, `policy`,
-  `status`, and `launcher` for styling component regions.
-
-### Site adapter pattern
-
-Keep brand and site policy outside the reusable plugin. A minimal adapter
-enqueues unlayered token mappings and adds only reviewed site-specific denials:
-
-```php
-add_action('wp_enqueue_scripts', static function (): void {
-    $path = get_stylesheet_directory() . '/ask-first-analytics.css';
-
-    if (file_exists($path)) {
-        wp_enqueue_style(
-            'site-ask-first-analytics',
-            get_stylesheet_directory_uri() . '/ask-first-analytics.css',
-            ['ask-first-analytics-consent'],
-            (string) filemtime($path)
-        );
-    }
-}, 110);
-
-add_filter(
-    'ask_first_analytics_allowed',
-    static function (bool $allowed, array $context): bool {
-        if (is_page_template('template-intake.php') || is_page('client-portal')) {
-            return false;
-        }
-
-        return $allowed;
-    },
-    10,
-    2
-);
-```
-
-The companion CSS should primarily map tokens. Unlayered selector overrides
-are appropriate for site-specific typography or interaction details:
+The banner and panel reset the theme's button, heading and link styles, so the
+two choices stay the same size and readable in any theme. To override a single
+rule anyway, match that specificity:
 
 ```css
-:root {
-  --afa-font-body: var(--site-font-body, system-ui, sans-serif);
-  --afa-surface: var(--site-surface, #fff);
-  --afa-primary-bg: var(--site-action, #1d2327);
-  --afa-primary-text: var(--site-on-action, #fff);
-}
-
-.site-footer {
-  --afa-launcher-height: 2.25rem;
-  --afa-launcher-padding: 0.625rem 1.125rem;
-  --afa-launcher-font-size: 0.6875rem;
-}
+[data-afa-part="title"]:not(#_):not(#_) { font-size: 18px; }
 ```
 
-## Hooks and filters
+A control you place in your own footer is styled weakly on purpose, so the footer
+can restyle it with ordinary rules.
 
-| Hook | Type | Purpose |
-|---|---|---|
-| `ask_first_analytics_allowed` | Filter | Deny-only page policy extension. Receives `bool $allowed` and `array $context`. Cannot override built-in denials. |
-| `ask_first_analytics_sensitive_context` | Filter | Return true for a trusted patient/session context; supplies a hard healthcare denial and browser session hold. |
-| `ask_first_analytics_review_context` | Filter | Stable integration versions/configuration hashes for review invalidation; never patient or visitor data. |
-| `ask_first_analytics_launcher_html` | Filter | Modify the final launcher button/link markup. Receives `string $html` and `array $args`. |
-| `ask_first_analytics_consent_config` | Filter | Modify visitor UI configuration. Receives `array $config`, `array $settings`, `array $decision`. Security-critical restrictions and approved metadata are reasserted after extensions. |
-| `ask_first_analytics_settings_defaults` | Filter | Override default settings from a must-use plugin or managed host. Receives `array $defaults`. |
-| `ask_first_analytics_footer_priority` | Filter | Change the `wp_footer` priority for the consent component. Default `1`. Also configurable via the `ASK_FIRST_ANALYTICS_FOOTER_PRIORITY` constant. |
-| `ask_first_analytics_fallback_position` | Filter | Change the fallback launcher corner. Returns `bottom-left` or `bottom-right`. |
+Stable selectors are `[data-afa-component="prompt"]`, `preferences` and
+`launcher`, and `[data-afa-part="title"]`, `description`, `actions`, `choice`,
+`policy`, `status` and `launcher`. Class names may change. Do not hide or weaken
+either choice.
 
-## Theme adapter examples
+`examples/` has token files for block themes, classic themes and page builders.
 
-The `examples/` directory contains complete adapter templates for three
-common WordPress setups:
+## Hooks
 
-| Directory | Theme type | Approach |
-|---|---|---|
-| `examples/theme-adapter-block/` | Block themes (Twenty Twenty-Five, etc.) | Maps `--wp--preset--*` tokens |
-| `examples/theme-adapter-classic/` | Classic PHP themes | Direct hex/font-family values |
-| `examples/theme-adapter-builder/` | Divi, Elementor, Beaver Builder | Adds defensive rules for builder CSS resets |
+| Hook | Purpose |
+|---|---|
+| `ask_first_analytics_allowed` | Deny analytics for a request. Receives `bool $allowed`, `array $context`. |
+| `ask_first_analytics_sensitive_context` | Return `true` during a patient or portal session. Denies the page and pauses the browser session. |
+| `ask_first_analytics_sensitive_providers` | Add booking, form or portal services as `['host.example' => 'Name']`. Built-in ones cannot be removed. |
+| `ask_first_analytics_builder_meta_keys` | Add post meta keys where a page builder keeps its content, so changes there are noticed. |
+| `ask_first_analytics_purge_page_cache` | Action. Clear a page cache the plugin does not know about. |
+| `ask_first_analytics_review_context` | Add integration versions to the developer test record. Never patient or visitor data. |
+| `ask_first_analytics_consent_config` | Change the banner configuration. Protections are applied again afterward. |
+| `ask_first_analytics_settings_defaults` | Change default settings, for example from a must-use plugin. |
+| `ask_first_analytics_launcher_html` | Change the privacy control's markup. |
+| `ask_first_analytics_fallback_position` | `bottom-left` or `bottom-right`. |
+| `ask_first_analytics_footer_priority` | `wp_footer` priority of the banner. Default `1`. |
 
-Each adapter includes a `README.md` with step-by-step setup instructions and
-an `adapter.css` you can copy into your child theme. The adapter pattern
-keeps brand and site-policy decisions out of the reusable plugin.
+In the browser, `window.AskFirstAnalytics` has `getState()`,
+`getEffectiveState()`, `isSuppressed()`, `suppress()` and `openPreferences()`.
 
-## Data behavior
+## Limits
 
-- Consent key: `ask_first_analytics_consent`
-- Consent stays in `localStorage` on the current browser origin.
-- No consent choice is posted to WordPress or a consent vendor.
-- Unknown, malformed, unavailable, or outdated storage blocks analytics. Failed
-  storage writes cannot grant permission; withdrawal disables collection even
-  when saving the new preference fails.
-- The consent generation advances automatically after material changes to the
-  analytics destination, visitor wording, policy, or eligibility rules.
-- The Google tag is not present in initial HTML.
-- Basic Consent Mode v2 grants only `analytics_storage`; all advertising
-  purposes remain denied.
-- The plugin disables automatic page views and Google Signals in its own
-  configuration. The actual GA stream must separately disable enhanced
-  measurement and history-based page views; the plugin does not verify remote
-  Google settings through an API.
-- Restricted mode sends a manual `page_view` with `Public page N`, a neutral
-  `/analytics/page-N/` URL and an empty referrer. These defaults also apply to
-  SDK configuration. The SDK may generate session/browser identifiers and
-  automatic events; actual traffic requires review. This is not a
-  de-identification claim.
-- Effective WP Consent API statistics permission stays denied in excluded,
-  unavailable and suppressed contexts, even when a visitor's saved preference
-  is granted. Other software may ignore that shared permission.
-- History, fragment and query changes suppress collection. Dynamic navigation
-  is unsupported. `window.AskFirstAnalytics.suppress()` lets integrations stop
-  collection before sensitive content appears; it does not automatically resume.
-- Withdrawal disables the measurement ID, updates consent when possible,
-  removes accessible `_ga` cookies, and reloads into a tag-free document.
-
-The HTML diagnostics check rendered markup, not runtime requests or Google
-property settings. An exported review record identifies the build, approvals,
-reviewer, date and evidence; it is not proof of site compliance. See the
-[site acceptance checklist and incident procedure](docs/healthcare-site-verification.md).
+- The page check loads pages from your own server and reads the HTML. A tracker
+  that another script adds later is caught by the browser check, and only on the
+  pages it opens.
+- Single-page navigation is not supported. When a script changes the address,
+  analytics stops on that page.
+- A cached page can be up to seven days old before the plugin refuses to use it.
+  Known page caches are cleared after changes; clear others yourself.
+- Turning analytics off cannot reach a tab that is already open.
 
 ## Development
 
-From the repository root:
-
 ```bash
-php tests/page-policy-test.php
-php tests/admin-contract-test.php
-php tests/launcher-api-test.php
+npm install
+npm test                  # PHP rules, no WordPress needed
+npm run test:browser      # Banner and tag behavior with a stand-in for Google
+npm run test:wordpress    # Setup and collection on a disposable WordPress site
 bash bin/build-zip.sh
-npm run test:browser
-npm run test:real-tag
 ```
 
-The dependency-free PHP suite exercises the server-side deny policy without
-changing a WordPress site. Browser regression tests use a mock Google tag. The
-separate opt-in real-tag suite operates a synthetic HTTPS commissioning site;
-without its environment configuration it explicitly skips site acceptance.
-Neither source tests nor a Realtime view qualify a live site. See
-[CONTRIBUTING.md](CONTRIBUTING.md) and the verification protocol for evidence
-boundaries and runner configuration.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the disposable site and the optional
+test against the real Google tag. Release notes for testing are in
+[docs/release-validation-1.4.0.md](docs/release-validation-1.4.0.md).
 
 ## Changelog
+
+### 1.4.0
+
+- Setup is four steps with a live preview of your own site, and an owner can
+  finish it without a developer.
+- A page check runs daily and after changes. It recognizes about 60 form,
+  booking and portal services and 24 trackers, and pauses analytics when another
+  tracker appears.
+- A browser check replaces the developer test as the requirement for turning
+  analytics on. The developer test remains as an optional record.
+- The pause after a private page lasts for the browser session. It was permanent.
+- Included pages stay included through plugin updates and through edits to
+  shared headers and footers.
+- A switch leaves service and condition pages out.
+- Neutral names can be looked up and downloaded with their real pages.
+- The banner matches the site's colors and corners and looks the same in every
+  theme.
+- Global Privacy Control is respected, and choices expire after 12 months.
+- Fixed: excluded addresses ignored capital letters, enabling could be refused
+  when the site name was blank, and general sites could report search terms in a
+  page title.
+- Updates install only from a published release whose checksum matches.
 
 ### 1.3.0
 

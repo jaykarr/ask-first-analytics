@@ -2,7 +2,7 @@
   "schema": "afa-review-worksheet-example-v1",
   "status": "unverified",
   "warning": "Worksheet only. Do not import as an acceptance receipt. Record references, never patient data.",
-  "plugin_version": "1.3.0",
+  "plugin_version": "1.4.0",
   "site_origin": "https://example.invalid",
   "plugin_build_reference": "",
   "context_hash": "",

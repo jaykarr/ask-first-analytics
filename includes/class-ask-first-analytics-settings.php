@@ -633,6 +633,9 @@ final class Ask_First_Analytics_Settings
      */
     private static function error(string $code, string $message, string $type = 'error'): void
     {
-        add_settings_error(self::OPTION_NAME, $code, $message, $type);
+        // Command-line tools save settings without loading the admin screens.
+        if (function_exists('add_settings_error')) {
+            add_settings_error(self::OPTION_NAME, $code, $message, $type);
+        }
     }
 }

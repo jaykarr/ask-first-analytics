@@ -21,6 +21,7 @@ final class Ask_First_Analytics_Content_Inventory
     {
         add_action('admin_post_ask_first_analytics_bulk_content', [self::class, 'handle_bulk_action']);
         add_action('admin_post_ask_first_analytics_confirm_site_wide', [self::class, 'handle_site_wide']);
+        add_action('admin_post_ask_first_analytics_page_key', [self::class, 'handle_page_key']);
     }
 
     /**
@@ -44,11 +45,13 @@ final class Ask_First_Analytics_Content_Inventory
     {
         $types = self::public_post_types();
         $type = sanitize_key((string) ($request['type'] ?? ''));
-        $query = new WP_Query([
+        $search = trim(sanitize_text_field((string) ($request['s'] ?? '')));
+        // Names copied from a Google Analytics report lead straight to the page.
+        $by_name = 1 === preg_match('/^public page (\d+)$/i', $search, $matches);
+        $query = new WP_Query(($by_name ? ['p' => absint($matches[1])] : ['s' => $search]) + [
             'post_type'           => in_array($type, $types, true) ? [$type] : $types,
             'post_status'         => 'publish',
             'posts_per_page'      => self::LIMIT,
-            's'                   => sanitize_text_field((string) ($request['s'] ?? '')),
             'orderby'             => 'title',
             'order'               => 'ASC',
             'ignore_sticky_posts' => true,
@@ -136,6 +139,7 @@ final class Ask_First_Analytics_Content_Inventory
             'url'          => is_string($permalink) ? $permalink : '',
             'group'        => $group,
             'reasons'      => array_values(array_unique($reasons)),
+            'reported_as'  => ! empty($settings['healthcare_mode']) && 'included' === $group ? Ask_First_Analytics_Healthcare::payload($post->ID)['page_title'] : '',
             'seen'         => $seen,
             'was_included' => 'stale' === $review['status'],
             'reviewed_at'  => (string) $review['reviewed_at'],
@@ -192,6 +196,46 @@ final class Ask_First_Analytics_Content_Inventory
         update_option(Ask_First_Analytics_Healthcare::CONFIRMED_OPTION, $confirmed, true);
         Ask_First_Analytics_Site_Check::purge_page_caches();
         self::redirect_back();
+    }
+
+    /** Downloads the owner's private key from neutral names in Google Analytics to real pages. */
+    public static function handle_page_key(): void
+    {
+        if (! current_user_can('manage_options')) {
+            wp_die(esc_html__('You do not have permission to choose analytics pages.', 'ask-first-analytics'));
+        }
+
+        check_admin_referer('ask_first_analytics_page_key');
+        nocache_headers();
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="analytics-page-names.csv"');
+        $output = fopen('php://output', 'w');
+        foreach (self::page_key() as $row) {
+            fputcsv($output, $row, ',', '"', '');
+        }
+        exit;
+    }
+
+    /** @return array<int, string[]> */
+    public static function page_key(): array
+    {
+        $rows = [[__('Name in Google Analytics', 'ask-first-analytics'), __('Page', 'ask-first-analytics'), __('Address', 'ask-first-analytics'), __('Included now', 'ask-first-analytics')]];
+        $reviewed = array_flip(Ask_First_Analytics_Healthcare::reviewed_ids());
+        $posts = get_posts(['post_type' => self::public_post_types(), 'post_status' => 'publish', 'numberposts' => -1,
+            'fields' => 'ids', 'orderby' => 'ID', 'order' => 'ASC']);
+        // Every page is listed, because one that is off now may still appear in older reports.
+        foreach ($posts as $post_id) {
+            $title = (string) get_post_field('post_title', $post_id, 'raw');
+            $rows[] = [
+                Ask_First_Analytics_Healthcare::payload($post_id)['page_title'],
+                // Spreadsheets run cells that start with these characters.
+                1 === preg_match('/^[=+\-@\t\r]/', $title) ? "'" . $title : $title,
+                (string) get_permalink($post_id),
+                isset($reviewed[$post_id]) && Ask_First_Analytics_Healthcare::is_approved($post_id) ? __('Yes', 'ask-first-analytics') : __('No', 'ask-first-analytics'),
+            ];
+        }
+
+        return $rows;
     }
 
     private static function redirect_back(): void

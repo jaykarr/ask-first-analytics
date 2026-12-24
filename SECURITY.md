@@ -3,12 +3,8 @@
 ## Supported Versions
 Currently, only the latest release of Ask First Analytics is supported with security updates.
 
-Restricted healthcare mode in 1.3.0 supplies technical safeguards for reviewed
-public content; it does not certify HIPAA compliance. Google Analytics prohibits
-PHI and supplies no Analytics BAA. Consent is not HIPAA authorization. Keep
-patient workflows off and complete the site's property, legal/risk and actual
-network review before allowing collection. See the
-[healthcare verification protocol](docs/healthcare-site-verification.md).
+The healthcare protections are technical safeguards. They do not certify HIPAA
+compliance. See the [readme](readme.md) for what they do and their limits.
 
 ## Reporting a Vulnerability
 If you discover a security vulnerability within Ask First Analytics, please send an email to me@jaykarr.com. 
@@ -24,7 +20,7 @@ incident channel for regulated information.
 
 ## Suspected tracking disclosure
 
-Disable the analytics master switch, disable other tag sources and purge page/CDN
+Turn analytics off on the Status tab, disable other tag sources and purge page/CDN
 caches. Verify that collection stopped in actual browsers; changing server
 settings cannot remotely unload scripts already running in open tabs. Notify the
 site's designated privacy/security owner through its own approved process and
@@ -36,4 +32,4 @@ Deletion does not prove that disclosure did not occur or replace incident/breach
 assessment. Record no patient data in plugin review fields, public issues or this
 repository. Follow the detailed
 [incident shutoff and recovery procedure](docs/healthcare-site-verification.md#incident-shutoff-and-recovery)
-and obtain fresh site acceptance before enabling collection again.
+and run both checks again before turning analytics back on.
