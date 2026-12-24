@@ -1,9 +1,11 @@
 # Dependencies
 node_modules/
-vendor/
+/vendor/
 
 # Build output
 artifacts/
+test-results/
+playwright-report/
 *.zip
 
 # OS files
