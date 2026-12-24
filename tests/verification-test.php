@@ -3,7 +3,7 @@
 declare(strict_types=1);
 define('ABSPATH', __DIR__ . '/');
 define('ASK_FIRST_ANALYTICS_DIR', dirname(__DIR__) . '/');
-define('ASK_FIRST_ANALYTICS_VERSION', '1.4.0');
+define('ASK_FIRST_ANALYTICS_VERSION', '1.5.0');
 define('WP_PLUGIN_DIR', dirname(__DIR__));
 define('ASK_FIRST_ANALYTICS_QUALIFICATION', true);
 $GLOBALS['options'] = [];
@@ -51,7 +51,7 @@ function check(bool $value, string $message): void {
 }
 $hash = Ask_First_Analytics_Verification::context_hash($settings);
 check(! Ask_First_Analytics_Verification::qualification_mode(), 'Production must ignore the qualification constant.');
-$receipt = ['schema' => 'afa-site-acceptance-v1', 'status' => 'passed', 'plugin_version' => '1.4.0',
+$receipt = ['schema' => 'afa-site-acceptance-v1', 'status' => 'passed', 'plugin_version' => '1.5.0',
     'measurement_id' => 'G-TEST', 'site_origin' => 'https://site.test', 'captured_at' => gmdate('c'),
     'context_hash' => $hash,
     'approved_paths' => ['/about/'], 'sensitive_paths' => ['/apply/'],

@@ -30,7 +30,7 @@ test.describe('Protected installed-site consent checks', () => {
     expect(response?.ok(), 'The workflow must exist and respond successfully.').toBe(true);
     expect(page.url()).toBe(url);
     const config = await page.locator('#ask-first-analytics-config').evaluate(element => JSON.parse(element.textContent));
-    expect(config.pluginVersion).toBe('1.4.0');
+    expect(config.pluginVersion).toBe('1.5.0');
     expect(config.healthcareMode).toBe(true);
     expect(config.analyticsAllowed, 'These protected checks require collection to remain gated.').toBe(false);
     return config;

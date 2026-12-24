@@ -21,9 +21,14 @@ Change these settings in Google Analytics, because the plugin cannot reach them:
 ## 2. Match your site
 
 The preview is your own home page with the banner on it, at computer or phone
-size. **Match my site** reads the colors and corner style from your page. If a
-combination would be hard to read, the plugin darkens or lightens the text and
-says so. The two buttons always have the same size.
+size. **Match my site** reads the colors, fonts, text size, corners and shadow
+from your page. If a combination would be hard to read, the plugin darkens or
+lightens the text and says so. The two buttons always have the same size.
+
+You can change any of those, and **Use my site's** goes back. Below them you
+choose a layout, a light or dark banner, a logo or icon, and an animation. The
+centered pop-up covers the page, so it asks more of visitors than a bar or card.
+Pages where analytics never runs show a card instead.
 
 Visitors need a way back to their choice. The plugin adds a "Privacy choices"
 control in a corner or below the footer. To place it in your own footer, use the

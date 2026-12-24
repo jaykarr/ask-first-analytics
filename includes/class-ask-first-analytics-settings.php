@@ -18,6 +18,7 @@ final class Ask_First_Analytics_Settings
     public const OPTION_GROUP = 'ask_first_analytics';
     public const PAGE_SLUG = 'ask-first-analytics';
     // Settings are read before translations load, so the keys live apart from their labels.
+    private const PROMPT_VARIANTS = ['banner', 'bar-top', 'card', 'card-left', 'card-center', 'card-right', 'corner', 'modal'];
     private const GOOGLE_CHECKLIST = ['enhanced_measurement', 'google_signals', 'ads_links', 'user_data', 'retention'];
 
     /**
@@ -67,6 +68,11 @@ final class Ask_First_Analytics_Settings
             'fallback_position'      => 'bottom-right',
             'appearance'             => 'match',
             'appearance_tokens'      => [],
+            'appearance_adjust'      => [],
+            'appearance_scheme'      => 'site',
+            'banner_media'           => 'none',
+            'banner_image_id'        => 0,
+            'banner_motion'          => 'none',
             'service_pages'          => 'allow',
             'google_checklist'       => [],
             'setup_finished'         => false,
@@ -131,7 +137,7 @@ final class Ask_First_Analytics_Settings
         $settings['deny_button_label'] = sanitize_text_field((string) ($settings['deny_button_label'] ?? ''));
         $settings['prompt_variant'] = self::allowed_value(
             (string) ($settings['prompt_variant'] ?? 'banner'),
-            ['banner', 'card', 'card-left', 'card-center', 'card-right', 'corner'],
+            self::PROMPT_VARIANTS,
             'banner'
         );
         $settings['fallback_position'] = self::allowed_value(
@@ -141,6 +147,7 @@ final class Ask_First_Analytics_Settings
         );
         $settings['appearance'] = self::allowed_value((string) ($settings['appearance'] ?? 'match'), ['match', 'neutral', 'custom'], 'match');
         $settings['appearance_tokens'] = Ask_First_Analytics_Appearance::sanitize_tokens($settings['appearance_tokens'] ?? []);
+        $settings = array_merge($settings, self::presentation($settings));
         $settings['service_pages'] = self::allowed_value((string) ($settings['service_pages'] ?? 'allow'), ['allow', 'exclude'], 'allow');
         $settings['google_checklist'] = self::checklist($settings['google_checklist'] ?? []);
         $settings['setup_finished'] = ! empty($settings['setup_finished']) || $settings['enabled'];
@@ -355,7 +362,7 @@ final class Ask_First_Analytics_Settings
             'deny_button_label'      => sanitize_text_field((string) ($input['deny_button_label'] ?? '')),
             'prompt_variant'         => self::allowed_value(
                 (string) ($input['prompt_variant'] ?? 'banner'),
-                ['banner', 'card', 'card-left', 'card-center', 'card-right', 'corner'],
+                self::PROMPT_VARIANTS,
                 'banner'
             ),
             'fallback_position'      => self::allowed_value(
@@ -365,6 +372,7 @@ final class Ask_First_Analytics_Settings
             ),
             'appearance'             => self::allowed_value((string) ($input['appearance'] ?? 'match'), ['match', 'neutral', 'custom'], 'match'),
             'appearance_tokens'      => Ask_First_Analytics_Appearance::sanitize_tokens($input['appearance_tokens'] ?? []),
+            ...self::presentation($input),
             'service_pages'          => self::allowed_value((string) ($input['service_pages'] ?? 'allow'), ['allow', 'exclude'], 'allow'),
             'google_checklist'       => self::checklist($input['google_checklist'] ?? []),
             'setup_finished'         => ! empty($previous['setup_finished']),
@@ -579,6 +587,18 @@ final class Ask_First_Analytics_Settings
         sort($items, SORT_STRING);
 
         return $items;
+    }
+
+    /** @param array<string, mixed> $values @return array<string, mixed> */
+    private static function presentation(array $values): array
+    {
+        return [
+            'appearance_adjust' => Ask_First_Analytics_Appearance::sanitize_adjustments($values['appearance_adjust'] ?? []),
+            'appearance_scheme' => self::allowed_value((string) ($values['appearance_scheme'] ?? 'site'), Ask_First_Analytics_Appearance::SCHEMES, 'site'),
+            'banner_media'      => self::allowed_value((string) ($values['banner_media'] ?? 'none'), Ask_First_Analytics_Appearance::MEDIA, 'none'),
+            'banner_image_id'   => absint($values['banner_image_id'] ?? 0),
+            'banner_motion'     => self::allowed_value((string) ($values['banner_motion'] ?? 'none'), Ask_First_Analytics_Appearance::MOTIONS, 'none'),
+        ];
     }
 
     /** @return string[] */

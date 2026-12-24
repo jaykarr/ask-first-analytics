@@ -306,6 +306,72 @@ test.describe('Owner', () => {
       return min(Ask_First_Analytics_Appearance::contrast($t['text'], $t['surface']), Ask_First_Analytics_Appearance::contrast($t['link'], $t['surface']));`)).toBeGreaterThanOrEqual(4.5);
   });
 
+  test('fonts, corners, dark mode, pop-up, icon and motion look the same saved as in the preview', async ({ page, browser }) => {
+    test.setTimeout(90000);
+    configure({ appearance: 'match' });
+    const look = target => target.evaluate(node => {
+      const button = getComputedStyle(node.querySelector('[data-afa-action="grant"]'));
+      const style = getComputedStyle(node);
+      const title = getComputedStyle(node.querySelector('[data-afa-part="title"]'));
+      const link = getComputedStyle(node.querySelector('[data-afa-part="policy"]'));
+      return [style.color, style.backgroundColor, style.borderColor, style.borderRadius, style.boxShadow, style.fontFamily, style.fontSize, style.colorScheme, style.width,
+        title.fontFamily, title.fontSize, link.color, button.color, button.backgroundColor, button.borderRadius, button.fontSize, node.querySelectorAll('[data-afa-part="media"]').length];
+    });
+    const frame = page.frameLocator('.afa-preview__stage iframe');
+    const preview = frame.locator('.ask-first-analytics-prompt');
+    const visit = async colorScheme => {
+      const visitor = await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme });
+      await mockGoogle(visitor);
+      const visited = await visitor.newPage();
+      await visited.goto(`${base}/about/`);
+      const prompt = visited.locator('.ask-first-analytics-prompt');
+      await expect(prompt).toBeVisible();
+      const result = await look(prompt);
+      const tag = await prompt.evaluate(node => node.tagName);
+      await visited.goto(`${base}/contact/`);
+      const elsewhere = await prompt.evaluate(node => node.tagName);
+      await visitor.close();
+      return { result, tag, elsewhere };
+    };
+    const save = async () => {
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.waitForURL(/settings-updated/);
+      await expect(preview).toBeVisible({ timeout: 20000 });
+    };
+
+    await page.goto(admin('appearance'));
+    await expect(preview).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-afa-value="text-size"]')).toContainText('From my site');
+    await save();
+    expect((await visit('light')).result).toEqual(await look(preview));
+
+    await page.getByRole('radio', { name: 'Centered pop-up' }).check();
+    await page.getByRole('radio', { name: 'Follow the visitor’s device' }).check();
+    await page.getByRole('radio', { name: 'Shield' }).check();
+    await page.getByRole('radio', { name: 'Slide in' }).check();
+    await page.getByLabel('Font', { exact: true }).selectOption('system');
+    await page.getByLabel('Shadow', { exact: true }).selectOption('strong');
+    await page.getByLabel('Banner size').selectOption('large');
+    await page.getByLabel('Panel corners', { exact: true }).fill('12');
+    await page.getByLabel('Text size', { exact: true }).fill('17');
+    await save();
+    await expect(page.locator('[data-afa-value="text-size"]')).toHaveText('17 px');
+    expect((await visit('light')).result).toEqual(await look(preview));
+    await page.locator('[data-afa-night="1"]').click();
+    const night = await visit('dark');
+    expect(night.result).toEqual(await look(preview));
+    // A pop-up never stands in front of a page where analytics is always off.
+    expect([night.tag, night.elsewhere]).toEqual(['DIALOG', 'SECTION']);
+    await shot(page, 'appearance-popup');
+
+    await page.getByRole('button', { name: 'Text size: use my site’s' }).click();
+    await expect(page.locator('[data-afa-value="text-size"]')).toContainText('From my site');
+    await page.getByRole('radio', { name: 'Neutral' }).check();
+    await page.getByRole('radio', { name: 'Dark', exact: true }).check();
+    await save();
+    expect((await visit('light')).result).toEqual(await look(preview));
+  });
+
   test('analytics cannot be switched on before its requirements are met', async ({ page }) => {
     reset();
     wp(`update_option('ask_first_analytics_settings', Ask_First_Analytics_Settings::sanitize(['measurement_id' => 'G-TEST12345', 'appearance' => 'neutral', 'enabled' => '1'])); return true;`);

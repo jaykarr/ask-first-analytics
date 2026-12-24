@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Ask First Analytics
  * Description:       Consent-first Google Analytics 4 for WordPress, with sensitive-page exclusions and no consent vendor.
- * Version:           1.4.0
+ * Version:           1.5.0
  * Requires at least: 6.8
  * Requires PHP:      8.1
  * Author:            Jay Karr
@@ -20,7 +20,7 @@ declare(strict_types=1);
 
 defined('ABSPATH') || exit;
 
-define('ASK_FIRST_ANALYTICS_VERSION', '1.4.0');
+define('ASK_FIRST_ANALYTICS_VERSION', '1.5.0');
 define('ASK_FIRST_ANALYTICS_FILE', __FILE__);
 define('ASK_FIRST_ANALYTICS_DIR', plugin_dir_path(__FILE__));
 define('ASK_FIRST_ANALYTICS_URL', plugin_dir_url(__FILE__));
@@ -244,6 +244,16 @@ final class Ask_First_Analytics_Plugin
         $privacy_url = (string) $settings['privacy_policy_url'];
         $wording = self::wording($settings);
         $prompt_variant = (string) $settings['prompt_variant'];
+        // Somebody looking for help on a contact or crisis page is not stopped by a question that cannot matter there.
+        if ('modal' === $prompt_variant && ! $decision['allowed'] && ! $preview) {
+            $prompt_variant = 'card-center';
+        }
+        // The preview has no script to open a dialog, so it shows the same panel as a plain section.
+        $prompt_element = 'modal' === $prompt_variant && ! $preview ? 'dialog' : 'section';
+        $media = Ask_First_Analytics_Appearance::media_html((string) $settings['banner_media'], $settings);
+        $root_class = 'ask-first-analytics-root ask-first-analytics-root--prompt-' . $prompt_variant
+            . ('none' === $settings['banner_motion'] ? '' : ' ask-first-analytics-root--motion-' . $settings['banner_motion'])
+            . ('' === $media ? '' : ' ask-first-analytics-root--media');
 
         $config = [
             'pluginVersion'      => ASK_FIRST_ANALYTICS_VERSION,
@@ -275,6 +285,7 @@ final class Ask_First_Analytics_Plugin
             'withdrawnNotice'    => __('Analytics is now off. This choice applies going forward.', 'ask-first-analytics'),
             'sensitiveNotice'    => __('Your choice was saved. Analytics stays off on this page.', 'ask-first-analytics'),
             'heldNotice'         => __('Your choice was saved. Because you visited a private page, such as a contact or intake page, analytics stays off until you close your browser.', 'ask-first-analytics'),
+            'dismissedNotice'    => __('Analytics stays off. You can choose at any time under Privacy choices.', 'ask-first-analytics'),
             'unavailableNotice'  => __('Optional analytics is not currently enabled on this site.', 'ask-first-analytics'),
             'promptAnnouncement' => __('A privacy choices prompt is now visible.', 'ask-first-analytics'),
             'wpConsentApiActive' => self::wp_consent_api_active(),
@@ -301,7 +312,7 @@ final class Ask_First_Analytics_Plugin
         ?>
         <div
             id="ask-first-analytics"
-            class="ask-first-analytics-root ask-first-analytics-root--prompt-<?php echo esc_attr($prompt_variant); ?>"
+            class="<?php echo esc_attr($root_class); ?>"
             data-analytics-allowed="<?php echo $decision['allowed'] ? 'true' : 'false'; ?>"
             data-service-available="<?php echo $available ? 'true' : 'false'; ?>"
             data-prompt-variant="<?php echo esc_attr($prompt_variant); ?>"
@@ -313,13 +324,18 @@ final class Ask_First_Analytics_Plugin
                 );
             ?></script>
 
-            <section
+            <<?php echo $prompt_element; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+
                 class="ask-first-analytics-panel ask-first-analytics-prompt"
                 data-afa-component="prompt"
                 aria-labelledby="ask-first-analytics-prompt-title"
+                <?php echo 'dialog' === $prompt_element ? 'aria-describedby="ask-first-analytics-prompt-description"' : ''; ?>
+
                 <?php echo $preview ? '' : 'hidden'; ?>
             >
                 <div class="ask-first-analytics-panel__content">
+                    <?php echo $media; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+
                     <h2
                         id="ask-first-analytics-prompt-title"
                         class="ask-first-analytics-panel__title"
@@ -328,6 +344,7 @@ final class Ask_First_Analytics_Plugin
                         <?php echo esc_html($wording['title']); ?>
                     </h2>
                     <p
+                        id="ask-first-analytics-prompt-description"
                         class="ask-first-analytics-panel__description"
                         data-afa-part="description"
                     >
@@ -362,7 +379,7 @@ final class Ask_First_Analytics_Plugin
                         </button>
                     </div>
                 </div>
-            </section>
+            </<?php echo $prompt_element; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 
             <dialog
                 class="ask-first-analytics-panel ask-first-analytics-preferences"

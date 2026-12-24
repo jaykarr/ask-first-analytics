@@ -36,6 +36,12 @@
   var initialPage = pageAddress(window.location.href);
   var holdKey = config.storageKey + '_hold';
   var revokedKey = config.storageKey + '_revoked';
+  // Closing the pop-up without choosing. Nothing is allowed; the question waits for the next tab or visit.
+  var laterKey = config.storageKey + '_later';
+  var modalPrompt = Boolean(prompt && prompt.tagName === 'DIALOG' && typeof prompt.showModal === 'function');
+  // Also kept in memory, because a browser that refuses storage must still let go of the page.
+  var dismissed = false;
+  var movedHeaders = [];
   // "Held" lasts for the browser session. "Blocked" is about this page view only.
   var held = false;
   var pageBlocked = false;
@@ -270,10 +276,16 @@
     if (fallbackControl) {
       fallbackControl.hidden = visible || Boolean(preferences && !preferences.hidden);
     }
+    if (modalPrompt || variant === 'modal') {
+      reservesSpace = false;
+    }
+    var onTop = reservesSpace && variant === 'bar-top';
     document.documentElement.classList.toggle(
       'ask-first-analytics-prompt-visible',
-      reservesSpace
+      reservesSpace && !onTop
     );
+    document.documentElement.classList.toggle('ask-first-analytics-prompt-top', onTop);
+    restoreHeaders();
 
     if (!reservesSpace) {
       document.documentElement.style.removeProperty('--afa-prompt-height');
@@ -285,6 +297,56 @@
         '--afa-prompt-height',
         Math.ceil(prompt.getBoundingClientRect().height) + 'px'
       );
+      if (onTop) {
+        clearHeaders();
+      }
+    });
+  }
+
+  function restoreHeaders() {
+    movedHeaders.forEach(function (moved) {
+      moved.node.style.setProperty('top', moved.value, moved.priority);
+    });
+    movedHeaders = [];
+  }
+
+  // A header fixed to the top of the window ignores the space reserved for the top bar, so its menu
+  // would be hidden until the visitor chooses. It moves below the bar until then.
+  function clearHeaders() {
+    if (!document.documentElement.classList.contains('ask-first-analytics-prompt-top') || prompt.hidden) {
+      return;
+    }
+    var bar = prompt.getBoundingClientRect();
+    var pinned = function (node) {
+      var position = window.getComputedStyle(node).position;
+      return position === 'fixed' || position === 'sticky' || (position === 'absolute' && window.scrollY === 0);
+    };
+    if (movedHeaders.some(function (moved) { return !pinned(moved.node); })) {
+      restoreHeaders();
+    }
+    // A header can be shorter than the bar, or start a little below the top.
+    var middle = bar.left + bar.width / 2;
+    var behind = document.elementsFromPoint(middle, bar.top + 2)
+      .concat(document.elementsFromPoint(middle, bar.top + bar.height / 2));
+    behind.forEach(function (node) {
+      var header = null;
+      if (root.contains(node)) {
+        return;
+      }
+      for (; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+        header = node.id !== 'wpadminbar' && pinned(node) ? node : header;
+      }
+      if (!header || header.getBoundingClientRect().height > window.innerHeight / 2 ||
+        movedHeaders.some(function (moved) { return moved.node === header; })) {
+        return;
+      }
+      movedHeaders.push({
+        node: header,
+        value: header.style.getPropertyValue('top'),
+        priority: header.style.getPropertyPriority('top')
+      });
+      var top = parseFloat(window.getComputedStyle(header).top) || 0;
+      header.style.setProperty('top', Math.ceil(top + bar.height) + 'px', 'important');
     });
   }
 
@@ -294,7 +356,19 @@
     }
 
     var promptHadFocus = prompt.contains(document.activeElement);
-    prompt.hidden = !serviceAvailable() || currentState !== 'unknown';
+    prompt.hidden = !serviceAvailable() || currentState !== 'unknown' ||
+      (modalPrompt && (dismissed || sessionValue(laterKey) === '1'));
+    if (modalPrompt && prompt.hidden && prompt.open) {
+      prompt.close();
+    } else if (modalPrompt && !prompt.hidden && !prompt.open) {
+      prompt.showModal();
+      // Neither button is focused first, so a stray Enter or Space cannot decide.
+      var title = prompt.querySelector('[data-afa-part="title"]');
+      if (title) {
+        title.tabIndex = -1;
+        title.focus();
+      }
+    }
 
     if (!prompt.hidden && !prompt.dataset.afaAnnounced) {
       prompt.dataset.afaAnnounced = 'true';
@@ -303,7 +377,8 @@
 
     setPreferenceInputs();
     syncPromptReservation();
-    if (prompt.hidden && promptHadFocus) {
+    // A pop-up returns the focus to where the visitor was, not to the end of the page.
+    if (prompt.hidden && promptHadFocus && !modalPrompt) {
       focusVisibleLauncher();
     }
   }
@@ -671,6 +746,8 @@
         // Browser restrictions may also prevent removing the previous grant.
       }
       setSessionValue(revokedKey, String(Date.now()));
+      // An open pop-up would hide the message below and block the page.
+      dismissed = true;
       blockPage();
       renderState();
       announce(config.storageErrorNotice || '');
@@ -727,6 +804,22 @@
         saveChoice(selected.value);
       }
     });
+  }
+
+  if (modalPrompt) {
+    var closeForNow = function () {
+      if (!prompt.hidden && currentState === 'unknown') {
+        dismissed = true;
+        setSessionValue(laterKey, '1');
+        renderState();
+        announce(config.dismissedNotice || '');
+      }
+    };
+    prompt.addEventListener('cancel', function (event) {
+      event.preventDefault();
+      closeForNow();
+    });
+    prompt.addEventListener('close', closeForNow);
   }
 
   if (preferences) {
@@ -796,6 +889,11 @@
     if (event.key === config.storageKey) {
       followOtherTab();
     } else if (event.key === holdKey) {
+      // The signal itself is enough: the cookie behind it can reach this tab later.
+      if (event.newValue === '1' && !held) {
+        held = true;
+        stopAnalytics(false);
+      }
       lookAgain();
     }
   });
@@ -882,6 +980,9 @@
 
   if ('ResizeObserver' in window && prompt) {
     new ResizeObserver(syncPromptReservation).observe(prompt);
+  }
+  if (config.promptVariant === 'bar-top') {
+    window.addEventListener('scroll', clearHeaders, { passive: true });
   }
   if (currentState === 'granted') {
     loadAnalytics();

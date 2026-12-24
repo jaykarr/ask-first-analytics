@@ -39,6 +39,9 @@ function harness({
   bodyHtml = '',
   direction = 'ltr',
   fallbackPosition = '',
+  motion = '',
+  media = '',
+  beforeHtml = '',
   promptDescription = 'Optional analytics helps improve this site.',
   denyLabel = 'Continue without analytics',
   grantLabel = 'Allow analytics',
@@ -68,8 +71,12 @@ function harness({
     withdrawnNotice: 'Analytics off',
     sensitiveNotice: 'Saved; sensitive page',
     heldNotice: 'Saved; off for this visit',
+    dismissedNotice: 'Analytics stays off',
     unavailableNotice
   }).replaceAll('<', '\\u003c');
+
+  const element = promptVariant === 'modal' ? 'dialog' : 'section';
+  const classes = [`ask-first-analytics-root--prompt-${promptVariant}`, motion && `ask-first-analytics-root--motion-${motion}`, media && 'ask-first-analytics-root--media'].filter(Boolean).join(' ');
 
   return `<!doctype html>
 <html lang="en" dir="${html(direction)}">
@@ -80,16 +87,18 @@ function harness({
   <style>${themeCss}\n${consentCss}</style>
 </head>
 <body>
+  ${beforeHtml}
   <main style="min-height:120vh;padding:2rem">
     <h1>Consent test</h1>
     <form><label>Email <input type="email" name="email"></label><button type="submit">Primary page action</button></form>
     ${bodyHtml}
   </main>
   ${fallbackPosition ? '' : launcher}
-  <div id="ask-first-analytics" class="ask-first-analytics-root ask-first-analytics-root--prompt-${promptVariant}" data-analytics-allowed="${allowed}" data-prompt-variant="${promptVariant}">
+  <div id="ask-first-analytics" class="ask-first-analytics-root ${classes}" data-analytics-allowed="${allowed}" data-prompt-variant="${promptVariant}">
     <script id="ask-first-analytics-config" type="application/json">${config}</script>
-    <section class="ask-first-analytics-panel ask-first-analytics-prompt" data-afa-component="prompt" aria-labelledby="afa-title" hidden>
+    <${element} class="ask-first-analytics-panel ask-first-analytics-prompt" data-afa-component="prompt" aria-labelledby="afa-title" hidden>
       <div class="ask-first-analytics-panel__content">
+        ${media}
         <h2 id="afa-title" class="ask-first-analytics-panel__title" data-afa-part="title">Your privacy choices</h2>
         <p class="ask-first-analytics-panel__description" data-afa-part="description">${html(promptDescription)}</p>
         <a class="ask-first-analytics-policy-link" data-afa-part="policy" href="/privacy/">Learn about website privacy</a>
@@ -98,7 +107,7 @@ function harness({
           <button class="ask-first-analytics-button ask-first-analytics-button--decision" type="button" data-afa-action="grant">${html(grantLabel)}</button>
         </div>
       </div>
-    </section>
+    </${element}>
     <dialog class="ask-first-analytics-panel ask-first-analytics-preferences" id="ask-first-analytics-preferences" data-afa-component="preferences" aria-modal="true" aria-labelledby="afa-preferences-title" hidden>
       <form class="ask-first-analytics-panel__content" data-afa-preferences>
         <h2 id="afa-preferences-title" class="ask-first-analytics-panel__title" data-afa-part="title">Privacy choices</h2>
@@ -283,7 +292,7 @@ test.describe('Rendered consent controls', () => {
     expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
   });
 
-  for (const variant of ['banner', 'card-left', 'card-center', 'card-right']) {
+  for (const variant of ['banner', 'bar-top', 'card-left', 'card-center', 'card-right', 'modal']) {
     for (const viewport of viewports) {
       test(`${variant} ${viewport.width}x${viewport.height} keeps long-copy decisions reachable`, async ({ page }) => {
         await page.setViewportSize(viewport);
@@ -301,7 +310,9 @@ test.describe('Rendered consent controls', () => {
         await deny.click();
         await expect(prompt).toBeHidden();
         const launcher = page.getByRole('button', { name: 'Privacy choices' });
-        await expect(launcher).toBeFocused();
+        if (variant !== 'modal') {
+          await expect(launcher).toBeFocused();
+        }
         await expectReachableControl(launcher);
         await launcher.click();
         const preferences = page.getByRole('dialog');
@@ -318,7 +329,7 @@ test.describe('Rendered consent controls', () => {
     }
   }
 
-  for (const variant of ['banner', 'card-left', 'card-center', 'card-right']) {
+  for (const variant of ['banner', 'bar-top', 'card-left', 'card-center', 'card-right', 'modal']) {
     test(`${variant} RTL remains inside the phone viewport`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
       await openHarness(page, { promptVariant: variant, direction: 'rtl', fallbackPosition: 'bottom-left' });
@@ -415,6 +426,159 @@ test.describe('Rendered consent controls', () => {
       await expect(launcher).toBeFocused();
     });
   }
+});
+
+test.describe('Centered pop-up', () => {
+  const prompt = page => page.locator('[data-afa-component="prompt"]');
+
+  test('blocks the page, focuses neither choice and passes serious Axe checks', async ({ page }) => {
+    const requests = await openHarness(page, { promptVariant: 'modal', fallbackPosition: 'bottom-right' });
+    await expect(page.getByRole('dialog', { name: 'Your privacy choices' })).toBeVisible();
+    await expect(prompt(page).locator('[data-afa-part="title"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('unknown');
+    for (let count = 0; count < 6; count += 1) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => document.activeElement === document.body || document.activeElement.closest('[data-afa-component="prompt"]') !== null)).toBe(true);
+    }
+    const box = await prompt(page).boundingBox();
+    const view = page.viewportSize();
+    expect(Math.abs(box.x + box.width / 2 - view.width / 2)).toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - view.height / 2)).toBeLessThan(2);
+    const results = await new AxeBuilder({ page }).include('#ask-first-analytics').analyze();
+    expect(results.violations.filter(item => ['serious', 'critical'].includes(item.impact))).toEqual([]);
+    expect(requests).toEqual([]);
+  });
+
+  test('a keyboard visitor can say No, and is not asked again', async ({ page }) => {
+    const requests = await openHarness(page, { promptVariant: 'modal' });
+    const deny = prompt(page).locator('[data-afa-action="deny"]');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(deny).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(prompt(page)).toBeHidden();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.reload();
+    await expect(prompt(page)).toBeHidden();
+    expect(await storedChoice(page)).toBe('denied');
+    expect(requests).toEqual([]);
+  });
+
+  test('Escape leaves analytics off and stores no answer', async ({ page }) => {
+    const requests = await openHarness(page, { promptVariant: 'modal', fallbackPosition: 'bottom-right' });
+    await page.keyboard.press('Escape');
+    await expect(prompt(page)).toBeHidden();
+    await expect(page.locator('[data-afa-part="status"]')).toHaveText('Analytics stays off');
+    expect(await page.evaluate(() => localStorage.getItem('ask_first_analytics_consent'))).toBeNull();
+    await page.reload();
+    await expect(prompt(page)).toBeHidden();
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getEffectiveState())).toBe('denied');
+    expect(requests).toEqual([]);
+    await page.getByRole('button', { name: 'Privacy choices' }).click();
+    await page.getByRole('radio', { name: 'On', exact: true }).check();
+    await page.getByRole('button', { name: 'Save choice' }).click();
+    await expect.poll(() => page.evaluate(() => window.AskFirstAnalytics.getEffectiveState())).toBe('granted');
+  });
+
+  for (const way of ['Escape', 'Allow', 'No']) {
+    test(`${way} releases the page when the browser refuses to store anything`, async ({ context, page }) => {
+      await context.addInitScript(() => {
+        Storage.prototype.setItem = function () { throw new DOMException('Blocked', 'SecurityError'); };
+      });
+      const requests = await openHarness(page, { promptVariant: 'modal' });
+      await expect(prompt(page)).toBeVisible();
+      if (way === 'Escape') {
+        await page.keyboard.press('Escape');
+      } else {
+        await prompt(page).locator(`[data-afa-action="${way === 'No' ? 'deny' : 'grant'}"]`).click();
+        await expect(page.locator('[data-afa-part="status"]')).toHaveText('Storage error');
+      }
+      await expect(prompt(page)).toBeHidden();
+      await page.getByRole('button', { name: 'Primary page action' }).click({ trial: true });
+      expect(await page.evaluate(() => window.AskFirstAnalytics.getEffectiveState())).toBe('denied');
+      expect(requests).toEqual([]);
+    });
+  }
+
+  test('Allow closes the pop-up and loads one tag', async ({ page }) => {
+    const requests = await openHarness(page, { promptVariant: 'modal' });
+    await page.getByRole('button', { name: 'Allow analytics' }).click();
+    await expect(prompt(page)).toBeHidden();
+    await expect.poll(() => requests.filter(url => url.includes('/gtag/js')).length).toBe(1);
+  });
+});
+
+test.describe('Top bar', () => {
+  const headers = {
+    normal: '<header id="menu" style="height:60px"><button type="button">Menu</button></header>',
+    fixed: '<header id="menu" style="position:fixed;top:0;left:0;right:0;height:60px;background:#eee;z-index:9"><button type="button">Menu</button></header>',
+    sticky: '<header id="menu" style="position:sticky;top:0;height:60px;background:#eee;z-index:9"><button type="button">Menu</button></header>',
+    absolute: '<header id="menu" style="position:absolute;top:0;left:0;right:0;height:60px"><button type="button">Menu</button></header>'
+  };
+
+  for (const [name, beforeHtml] of Object.entries(headers)) {
+    test(`does not cover a ${name} site header, and puts it back`, async ({ page }) => {
+      await openHarness(page, { promptVariant: 'bar-top', beforeHtml, themeCss: '* { margin: 0; padding: 0; }' });
+      const prompt = page.locator('[data-afa-component="prompt"]');
+      const menu = page.getByRole('button', { name: 'Menu' });
+      const gap = async () => {
+        const [bar, header] = await Promise.all([prompt.boundingBox(), page.locator('#menu').boundingBox()]);
+        return Math.round(header.y - bar.y - bar.height);
+      };
+      expect((await prompt.boundingBox()).y).toBe(0);
+      await expect.poll(gap).toBeGreaterThanOrEqual(0);
+      expect(await gap()).toBeLessThanOrEqual(1);
+      await expectReachableControl(prompt.locator('[data-afa-action="deny"]'));
+      if (name === 'sticky' || name === 'fixed') {
+        await page.evaluate(() => window.scrollTo(0, 120));
+        await expect.poll(gap).toBeGreaterThanOrEqual(0);
+        expect(await gap()).toBeLessThanOrEqual(1);
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
+      await menu.click({ trial: true });
+      await prompt.locator('[data-afa-action="deny"]').click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect.poll(async () => (await page.locator('#menu').boundingBox()).y).toBe(0);
+      expect(await page.locator('#menu').evaluate(node => node.style.top)).toBe(name === 'normal' ? '' : '0px');
+    });
+  }
+});
+
+test.describe('Pictures, dark panels and motion', () => {
+  const media = '<span class="ask-first-analytics-media ask-first-analytics-media--shield" data-afa-part="media" aria-hidden="true"></span>';
+
+  for (const variant of ['banner', 'bar-top', 'card-right', 'modal']) {
+    for (const width of [320, 1280]) {
+      test(`${variant} at ${width}px keeps both choices equal with a picture and motion`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 700 });
+        await openHarness(page, { promptVariant: variant, media, motion: 'slide', themeCss: 'span { display: none; } :root { --afa-color-scheme: dark; }' });
+        const prompt = page.locator('[data-afa-component="prompt"]');
+        await prompt.evaluate(node => Promise.all(node.getAnimations().map(item => item.finished)));
+        await expectContainedPanel(page, prompt);
+        const picture = await prompt.locator('[data-afa-part="media"]').boundingBox();
+        const title = await prompt.locator('[data-afa-part="title"]').boundingBox();
+        expect(picture.width).toBe(32);
+        expect(picture.x + picture.width <= title.x || picture.y + picture.height <= title.y).toBe(true);
+        const [deny, grant] = await Promise.all(['deny', 'grant'].map(name => prompt.locator(`[data-afa-action="${name}"]`).boundingBox()));
+        expect(Math.abs(deny.width - grant.width)).toBeLessThan(2);
+        expect(Math.abs(deny.height - grant.height)).toBeLessThan(2);
+      });
+    }
+  }
+
+  test('every animation plays once, and never for visitors who want less motion', async ({ page }) => {
+    for (const motion of ['fade', 'slide', 'zoom']) {
+      for (const reducedMotion of ['no-preference', 'reduce']) {
+        await page.emulateMedia({ reducedMotion });
+        await page.unrouteAll();
+        await openHarness(page, { motion, promptVariant: 'card-center' });
+        const names = await page.locator('[data-afa-component="prompt"]').evaluate(node => getComputedStyle(node).animationName);
+        expect(names, `${motion} ${reducedMotion}`).toBe(reducedMotion === 'reduce' ? 'none' : 'afa-prompt-in');
+      }
+    }
+  });
 });
 
 test.describe('Touch consent controls', () => {
@@ -1012,7 +1176,8 @@ test.describe('Restricted healthcare collection', () => {
     await page.getByRole('button', { name: 'Save choice' }).click();
     await waitForDenied(page);
     await expect.poll(() => page.evaluate(() => window.AskFirstAnalytics?.getState()).catch(() => null)).toBe('denied');
-    expect(await storedChoice(page)).toBe('granted');
+    // Withdrawal reloads the page, so a single read can land in the middle of that.
+    await expect.poll(() => storedChoice(page).catch(() => null)).toBe('granted');
     expect((await context.cookies()).some(cookie => cookie.name === '_ga')).toBe(false);
     await page.reload();
     await waitForDenied(page);
@@ -1034,7 +1199,7 @@ test.describe('Restricted healthcare collection', () => {
     release();
     await waitForDenied(page);
     expect(requests.filter(url => url.includes('/g/collect'))).toEqual([]);
-    expect(await page.evaluate(() => window['ga-disable-G-TEST123'])).toBe(true);
+    await expect.poll(() => page.evaluate(() => window['ga-disable-G-TEST123']).catch(() => null)).toBe(true);
   });
 
   test('cross-tab withdrawal stops a previously loaded public tab', async ({ context, page }) => {
@@ -1131,6 +1296,18 @@ test.describe('Restricted healthcare collection', () => {
     await waitForDenied(page);
     expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
     expect(await other.evaluate(() => localStorage.getItem('ask_first_analytics_consent_hold'))).toBe(null);
+  });
+
+  test('the pause signal is enough when its cookie has not arrived yet', async ({ context, page }) => {
+    await storeGrant(context);
+    await context.addInitScript(() => { delete window.BroadcastChannel; });
+    await openHarness(page, { healthcareMode: true });
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'ask_first_analytics_consent_hold', newValue: null })));
+    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(false);
+    await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'ask_first_analytics_consent_hold', newValue: '1' })));
+    await waitForDenied(page);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
   });
 
   test('pageshow rechecks consent version even without a storage event', async ({ context, page }) => {

@@ -90,7 +90,12 @@
 .afa-color { display: inline-flex !important; align-items: center; gap: 6px; margin-right: 14px; }
 .afa-color input { height: 32px; padding: 2px; width: 44px; }
 
-.afa-preview { min-width: 0; }
+.afa-appearance .description { margin: -8px 0 18px; }
+.afa-shape { align-items: center; display: grid; gap: 4px 12px; grid-template-columns: 110px minmax(0, 1fr); margin: 0 0 10px; }
+.afa-shape input[type="range"] { margin: 0; min-height: 30px; width: 100%; }
+.afa-shape__value { color: var(--afa-quiet); display: flex; flex-wrap: wrap; gap: 2px 12px; grid-column: 2; }
+
+.afa-preview { align-self: start; min-width: 0; position: sticky; top: 48px; }
 .afa-preview__sizes { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 8px; }
 .afa-preview__sizes [aria-pressed="true"] { background: #f0f6fc; box-shadow: 0 0 0 1px var(--afa-accent); }
 .afa-preview__stage { background: #f0f0f1; border: 1px solid var(--afa-line); border-radius: 6px; min-height: 320px; overflow: hidden; }
@@ -98,6 +103,7 @@
 
 @media (max-width: 960px) {
     .afa-appearance { grid-template-columns: minmax(0, 1fr); }
+    .afa-preview { position: static; }
     .afa-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

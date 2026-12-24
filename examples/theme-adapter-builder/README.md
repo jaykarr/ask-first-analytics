@@ -8,7 +8,7 @@ plugin's styling.
 Try **Appearance > Match my site** first. The banner and panel reset builder
 button, heading and link styles by themselves, so this file only needs to set
 tokens and the look of a control placed in a builder footer. Divi, Elementor and
-Beaver Builder themselves have not been tested with 1.4.0.
+Beaver Builder themselves have not been tested with 1.5.0.
 
 ## Setup
 
