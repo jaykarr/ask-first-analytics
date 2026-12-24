@@ -482,6 +482,26 @@ test.describe('Centered pop-up', () => {
     await expect.poll(() => page.evaluate(() => window.AskFirstAnalytics.getEffectiveState())).toBe('granted');
   });
 
+  for (const way of ['Escape', 'Allow', 'No']) {
+    test(`${way} releases the page when the browser refuses to store anything`, async ({ context, page }) => {
+      await context.addInitScript(() => {
+        Storage.prototype.setItem = function () { throw new DOMException('Blocked', 'SecurityError'); };
+      });
+      const requests = await openHarness(page, { promptVariant: 'modal' });
+      await expect(prompt(page)).toBeVisible();
+      if (way === 'Escape') {
+        await page.keyboard.press('Escape');
+      } else {
+        await prompt(page).locator(`[data-afa-action="${way === 'No' ? 'deny' : 'grant'}"]`).click();
+        await expect(page.locator('[data-afa-part="status"]')).toHaveText('Storage error');
+      }
+      await expect(prompt(page)).toBeHidden();
+      await page.getByRole('button', { name: 'Primary page action' }).click({ trial: true });
+      expect(await page.evaluate(() => window.AskFirstAnalytics.getEffectiveState())).toBe('denied');
+      expect(requests).toEqual([]);
+    });
+  }
+
   test('Allow closes the pop-up and loads one tag', async ({ page }) => {
     const requests = await openHarness(page, { promptVariant: 'modal' });
     await page.getByRole('button', { name: 'Allow analytics' }).click();
@@ -1276,6 +1296,18 @@ test.describe('Restricted healthcare collection', () => {
     await waitForDenied(page);
     expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
     expect(await other.evaluate(() => localStorage.getItem('ask_first_analytics_consent_hold'))).toBe(null);
+  });
+
+  test('the pause signal is enough when its cookie has not arrived yet', async ({ context, page }) => {
+    await storeGrant(context);
+    await context.addInitScript(() => { delete window.BroadcastChannel; });
+    await openHarness(page, { healthcareMode: true });
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'ask_first_analytics_consent_hold', newValue: null })));
+    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(false);
+    await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'ask_first_analytics_consent_hold', newValue: '1' })));
+    await waitForDenied(page);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
   });
 
   test('pageshow rechecks consent version even without a storage event', async ({ context, page }) => {

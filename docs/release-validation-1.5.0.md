@@ -2,12 +2,13 @@
 
 Tested on 2026-12-24 from the source in this repository. 1.5.0 changes how the
 banner looks and is laid out. [The 1.4.0 record](release-validation-1.4.0.md)
-covers page rules and collection, which did not change.
+covers page rules and collection. One thing changed there: a private page now
+reliably pauses other open tabs in browsers without BroadcastChannel.
 
 | Check | Result |
 |---|---|
 | PHP rules, detection, settings, records and update checks (`npm test`) | Passed |
-| Banner, preferences and tag behavior in Chromium with a stand-in for Google (`npm run test:browser`) | 124 passed |
+| Banner, preferences and tag behavior in Chromium with a stand-in for Google (`npm run test:browser`) | 128 passed |
 | Installed plugin on WordPress 7.0.9 (`npm run test:wordpress`) | 29 passed |
 | Bottom bar, top bar, card and pop-up in Twenty Sixteen, Seventeen, Twenty, Twenty-One and Twenty-Five, light at 1280 and dark at 390 pixels | Equal buttons, no overflow, header menus not covered |
 

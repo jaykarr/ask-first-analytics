@@ -91,6 +91,7 @@ Every public page can count visits with its real title and address, after consen
 * New layouts: top bar and centered pop-up.
 * Dark banner, always or following the visitor's device.
 * A logo or icon, and entrance animations that respect reduced motion.
+* Fixed: in older browsers, a private page could fail to pause another open tab.
 
 = 1.4.0 =
 * Setup is four steps with a live preview, and no developer is needed.

@@ -323,6 +323,8 @@ test against the real Google tag. Release notes for testing are in
   pop-up that works by keyboard and never blocks pages where analytics is off.
 - A dark banner, always or following the visitor's device.
 - A logo or icon, and entrance animations that respect reduced motion.
+- Fixed: in browsers without BroadcastChannel, a private page could fail to pause
+  another open tab.
 
 ### 1.4.0
 

@@ -39,6 +39,8 @@
   // Closing the pop-up without choosing. Nothing is allowed; the question waits for the next tab or visit.
   var laterKey = config.storageKey + '_later';
   var modalPrompt = Boolean(prompt && prompt.tagName === 'DIALOG' && typeof prompt.showModal === 'function');
+  // Also kept in memory, because a browser that refuses storage must still let go of the page.
+  var dismissed = false;
   var movedHeaders = [];
   // "Held" lasts for the browser session. "Blocked" is about this page view only.
   var held = false;
@@ -355,7 +357,7 @@
 
     var promptHadFocus = prompt.contains(document.activeElement);
     prompt.hidden = !serviceAvailable() || currentState !== 'unknown' ||
-      (modalPrompt && sessionValue(laterKey) === '1');
+      (modalPrompt && (dismissed || sessionValue(laterKey) === '1'));
     if (modalPrompt && prompt.hidden && prompt.open) {
       prompt.close();
     } else if (modalPrompt && !prompt.hidden && !prompt.open) {
@@ -744,6 +746,8 @@
         // Browser restrictions may also prevent removing the previous grant.
       }
       setSessionValue(revokedKey, String(Date.now()));
+      // An open pop-up would hide the message below and block the page.
+      dismissed = true;
       blockPage();
       renderState();
       announce(config.storageErrorNotice || '');
@@ -805,6 +809,7 @@
   if (modalPrompt) {
     var closeForNow = function () {
       if (!prompt.hidden && currentState === 'unknown') {
+        dismissed = true;
         setSessionValue(laterKey, '1');
         renderState();
         announce(config.dismissedNotice || '');
@@ -884,6 +889,11 @@
     if (event.key === config.storageKey) {
       followOtherTab();
     } else if (event.key === holdKey) {
+      // The signal itself is enough: the cookie behind it can reach this tab later.
+      if (event.newValue === '1' && !held) {
+        held = true;
+        stopAnalytics(false);
+      }
       lookAgain();
     }
   });
