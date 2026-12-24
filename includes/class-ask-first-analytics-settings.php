@@ -43,7 +43,7 @@ final class Ask_First_Analytics_Settings
             'healthcare_mode'        => true,
             'measurement_id'         => '',
             'consent_version'        => 1,
-            'consent_contract_revision' => 2,
+            'consent_contract_revision' => 3,
             'consent_contract_hash'  => '',
             'consent_revision_updated_at' => '',
             'consent_revision_reason'=> '',
@@ -56,11 +56,18 @@ final class Ask_First_Analytics_Settings
             'excluded_post_types'    => [],
             'exclude_logged_in'      => true,
             'sensitive_block_names'  => [],
+            'banner_title'           => '',
             'banner_description'     => '',
+            'privacy_link_label'     => '',
             'grant_button_label'     => '',
             'deny_button_label'      => '',
             'prompt_variant'         => 'banner',
             'fallback_position'      => 'bottom-right',
+            'appearance'             => 'match',
+            'appearance_tokens'      => [],
+            'service_pages'          => 'allow',
+            'google_checklist'       => [],
+            'setup_finished'         => false,
             'debug'                  => false,
         ];
 
@@ -115,7 +122,9 @@ final class Ask_First_Analytics_Settings
         $settings['excluded_post_types'] = self::slug_list($settings['excluded_post_types'] ?? []);
         $settings['exclude_logged_in'] = ! empty($settings['exclude_logged_in']);
         $settings['sensitive_block_names'] = self::block_name_list($settings['sensitive_block_names'] ?? []);
-        $settings['banner_description'] = sanitize_text_field((string) ($settings['banner_description'] ?? ''));
+        foreach (['banner_title', 'banner_description', 'privacy_link_label'] as $field) {
+            $settings[$field] = sanitize_text_field((string) ($settings[$field] ?? ''));
+        }
         $settings['grant_button_label'] = sanitize_text_field((string) ($settings['grant_button_label'] ?? ''));
         $settings['deny_button_label'] = sanitize_text_field((string) ($settings['deny_button_label'] ?? ''));
         $settings['prompt_variant'] = self::allowed_value(
@@ -125,9 +134,14 @@ final class Ask_First_Analytics_Settings
         );
         $settings['fallback_position'] = self::allowed_value(
             (string) ($settings['fallback_position'] ?? 'bottom-right'),
-            ['bottom-right', 'bottom-left'],
+            ['bottom-right', 'bottom-left', 'footer'],
             'bottom-right'
         );
+        $settings['appearance'] = self::allowed_value((string) ($settings['appearance'] ?? 'match'), ['match', 'neutral', 'custom'], 'match');
+        $settings['appearance_tokens'] = Ask_First_Analytics_Appearance::sanitize_tokens($settings['appearance_tokens'] ?? []);
+        $settings['service_pages'] = self::allowed_value((string) ($settings['service_pages'] ?? 'allow'), ['allow', 'exclude'], 'allow');
+        $settings['google_checklist'] = self::checklist($settings['google_checklist'] ?? []);
+        $settings['setup_finished'] = ! empty($settings['setup_finished']) || $settings['enabled'];
         $settings['debug'] = ! empty($settings['debug']);
 
         return $settings;
@@ -140,8 +154,25 @@ final class Ask_First_Analytics_Settings
      */
     public static function get_effective_settings(): array
     {
-        $settings = self::get_stored_settings();
+        $settings = self::resolve(self::get_stored_settings());
 
+        // The owner's browser check needs the page exactly as it will be once collection is on.
+        if (Ask_First_Analytics_Owner_Check::is_check_request()) {
+            $settings['enabled'] = true;
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Fills blank values from WordPress. Saving, checking and rendering all use
+     * this, so they can never disagree about a blank field.
+     *
+     * @param array<string, mixed> $settings
+     * @return array<string, mixed>
+     */
+    private static function resolve(array $settings): array
+    {
         if ('' === $settings['site_name']) {
             $settings['site_name'] = (string) get_bloginfo('name');
         }
@@ -184,13 +215,13 @@ final class Ask_First_Analytics_Settings
     }
 
     /**
-     * Adds Settings -> Analytics Privacy.
+     * Adds Settings -> Ask First Analytics.
      */
     public static function register_page(): void
     {
         add_options_page(
-            __('Analytics Privacy', 'ask-first-analytics'),
-            __('Analytics Privacy', 'ask-first-analytics'),
+            __('Ask First Analytics', 'ask-first-analytics'),
+            __('Ask First Analytics', 'ask-first-analytics'),
             'manage_options',
             self::PAGE_SLUG,
             [self::class, 'render_page']
@@ -233,7 +264,7 @@ final class Ask_First_Analytics_Settings
 
         $previous_raw = get_option(self::OPTION_NAME, []);
         $previous = array_merge(self::defaults(), is_array($previous_raw) ? $previous_raw : []);
-        // Each tab submits only the fields it owns. Preserve every other value.
+        // Each form submits only the fields it owns. Preserve every other value.
         $input = array_merge($previous, $input);
 
         $measurement_id = self::normalize_measurement_id((string) ($input['measurement_id'] ?? ''));
@@ -315,7 +346,9 @@ final class Ask_First_Analytics_Settings
             'excluded_post_types'    => $post_types,
             'exclude_logged_in'      => ! empty($input['exclude_logged_in']),
             'sensitive_block_names'  => $block_names,
+            'banner_title'           => sanitize_text_field((string) ($input['banner_title'] ?? '')),
             'banner_description'     => sanitize_text_field((string) ($input['banner_description'] ?? '')),
+            'privacy_link_label'     => sanitize_text_field((string) ($input['privacy_link_label'] ?? '')),
             'grant_button_label'     => sanitize_text_field((string) ($input['grant_button_label'] ?? '')),
             'deny_button_label'      => sanitize_text_field((string) ($input['deny_button_label'] ?? '')),
             'prompt_variant'         => self::allowed_value(
@@ -325,20 +358,21 @@ final class Ask_First_Analytics_Settings
             ),
             'fallback_position'      => self::allowed_value(
                 (string) ($input['fallback_position'] ?? 'bottom-right'),
-                ['bottom-right', 'bottom-left'],
+                ['bottom-right', 'bottom-left', 'footer'],
                 'bottom-right'
             ),
+            'appearance'             => self::allowed_value((string) ($input['appearance'] ?? 'match'), ['match', 'neutral', 'custom'], 'match'),
+            'appearance_tokens'      => Ask_First_Analytics_Appearance::sanitize_tokens($input['appearance_tokens'] ?? []),
+            'service_pages'          => self::allowed_value((string) ($input['service_pages'] ?? 'allow'), ['allow', 'exclude'], 'allow'),
+            'google_checklist'       => self::checklist($input['google_checklist'] ?? []),
+            'setup_finished'         => ! empty($previous['setup_finished']),
             'debug'                  => ! empty($input['debug']),
         ];
 
-        if (! empty($sanitized['enabled']) && class_exists('Ask_First_Analytics_Diagnostics')) {
-            $effective_candidate = $sanitized;
-
-            if ('' === $effective_candidate['privacy_policy_url']) {
-                $effective_candidate['privacy_policy_url'] = (string) get_privacy_policy_url();
-            }
-
-            $blockers = Ask_First_Analytics_Diagnostics::known_blockers($effective_candidate);
+        // Requirements apply to turning analytics on. Once it is on, the page
+        // policy pauses collection by itself and resumes when things are fixed.
+        if ($sanitized['enabled'] && empty($previous['enabled'])) {
+            $blockers = Ask_First_Analytics_Diagnostics::configuration_report(self::resolve($sanitized))['blockers'];
 
             if ([] !== $blockers) {
                 $sanitized['enabled'] = false;
@@ -346,13 +380,15 @@ final class Ask_First_Analytics_Settings
                     'analytics_blocked',
                     sprintf(
                         /* translators: %s: Reasons analytics could not be enabled. */
-                        __('Analytics stayed off: %s', 'ask-first-analytics'),
+                        __('Analytics stayed off. %s', 'ask-first-analytics'),
                         implode(' ', $blockers)
                     ),
                     'warning'
                 );
             }
         }
+
+        $sanitized['setup_finished'] = $sanitized['setup_finished'] || $sanitized['enabled'];
 
         return $sanitized;
     }
@@ -541,6 +577,24 @@ final class Ask_First_Analytics_Settings
         sort($items, SORT_STRING);
 
         return $items;
+    }
+
+    /** @return string[] */
+    private static function checklist(mixed $value): array
+    {
+        return array_values(array_intersect(array_keys(self::google_checklist()), array_filter((array) $value, 'is_string')));
+    }
+
+    /** Google-side switches this plugin cannot set or see. @return array<string, string> */
+    public static function google_checklist(): array
+    {
+        return [
+            'enhanced_measurement' => __('Data streams → your web stream: Enhanced measurement is off.', 'ask-first-analytics'),
+            'google_signals'       => __('Data collection: Google signals and granular location and device data are off.', 'ask-first-analytics'),
+            'ads_links'            => __('Product links: no Google Ads or other advertising links.', 'ask-first-analytics'),
+            'user_data'            => __('Data collection: user-provided data is off, and no User-ID is sent.', 'ask-first-analytics'),
+            'retention'            => __('Data retention: set to 2 months.', 'ask-first-analytics'),
+        ];
     }
 
     /**

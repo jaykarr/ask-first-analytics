@@ -33,33 +33,39 @@
   var currentState = 'unknown';
   var preferenceOpener = null;
   var healthcareMode = config.healthcareMode !== false;
-  var initialLocation = window.location.href;
+  var initialPage = pageAddress(window.location.href);
   var holdKey = config.storageKey + '_hold';
   var revokedKey = config.storageKey + '_revoked';
-  var localSuppressed = false;
-  var runtimeBlocked = false;
+  // "Held" lasts for the browser session. "Blocked" is about this page view only.
+  var held = false;
+  var pageBlocked = false;
   var syncingConsent = false;
   var ownedGtag = null;
   var ownedScript = null;
   var bootstrapping = false;
   var reloadPending = false;
   var channel = null;
+  var consentLifetime = 365 * 24 * 60 * 60 * 1000;
 
-  // A separate session marker keeps a failed preference write from reviving a grant.
-  function sessionFlag(key) {
+  // Moving to an anchor stays on the same page; a new path or query does not.
+  function pageAddress(address) {
+    return new URL(address, window.location.href).href.split('#')[0];
+  }
+
+  function sessionValue(key) {
     try {
-      return window.sessionStorage.getItem(key) === '1';
+      return window.sessionStorage.getItem(key);
     } catch (error) {
-      return true;
+      return null;
     }
   }
 
-  function setSessionFlag(key, enabled) {
+  function setSessionValue(key, value) {
     try {
-      if (enabled) {
-        window.sessionStorage.setItem(key, '1');
-      } else {
+      if (value === null) {
         window.sessionStorage.removeItem(key);
+      } else {
+        window.sessionStorage.setItem(key, value);
       }
       return true;
     } catch (error) {
@@ -67,12 +73,29 @@
     }
   }
 
+  // A session cookie covers every tab and ends with the browser session.
   function readHold() {
+    return sessionValue(holdKey) === '1' ||
+      ('; ' + document.cookie).indexOf('; ' + holdKey + '=1') !== -1;
+  }
+
+  function writeHold() {
+    setSessionValue(holdKey, '1');
+    document.cookie = holdKey + '=1; path=/; SameSite=Lax' +
+      (window.location.protocol === 'https:' ? '; Secure' : '');
+  }
+
+  // Before 1.4.0 a hold was permanent and Allow could not clear it.
+  function removeLegacyHold() {
     try {
-      return sessionFlag(holdKey) || window.localStorage.getItem(holdKey) === '1';
+      window.localStorage.removeItem(holdKey);
     } catch (error) {
-      return true;
+      // Without storage there is no legacy hold to remove.
     }
+  }
+
+  function globalPrivacyControl() {
+    return !config.checkMode && window.navigator.globalPrivacyControl === true;
   }
 
   function approvedPage() {
@@ -104,10 +127,15 @@
     }
   }
 
+  // A cached page can be served for an address that carries a query. The owner's check uses one itself.
+  function requestData() {
+    return Boolean(window.location.search) && !config.checkMode;
+  }
+
   function eligible() {
-    return Boolean(serviceAvailable() && config.analyticsAllowed && !localSuppressed &&
-      !runtimeBlocked && !sessionFlag(revokedKey) && !anotherGoogleTagExists() &&
-      (!healthcareMode || approvedPage()));
+    return Boolean(serviceAvailable() && config.analyticsAllowed && !held && !pageBlocked &&
+      Number(config.validUntil) * 1000 > Date.now() && !anotherGoogleTagExists() &&
+      (!healthcareMode || (approvedPage() && !requestData() && !sensitiveContentExists())));
   }
 
   function effectivePermission() {
@@ -119,35 +147,36 @@
   }
 
   function validConsentRecord(record) {
+    var updated = record ? Date.parse(record.updated) : NaN;
     return Boolean(
       record &&
       Number(record.version) === Number(config.consentVersion) &&
       (record.analytics === 'granted' || record.analytics === 'denied') &&
-      (!config.policyVersion || record.policyVersion === config.policyVersion)
+      (!config.policyVersion || record.policyVersion === config.policyVersion) &&
+      updated <= Date.now() + 300000 && updated > Date.now() - consentLifetime
     );
   }
 
   function readConsent() {
-    if (sessionFlag(revokedKey)) {
-      return { state: 'denied', storageAvailable: true };
-    }
+    var unknown = globalPrivacyControl() ? 'denied' : 'unknown';
+    // Set when a withdrawal could not replace the stored grant. Only a newer grant outranks it.
+    var revokedAt = Number(sessionValue(revokedKey) || 0);
 
     try {
-      var raw = window.localStorage.getItem(config.storageKey);
-
-      if (!raw) {
-        return { state: 'unknown', storageAvailable: true };
-      }
-
-      var record = JSON.parse(raw);
+      var record = JSON.parse(window.localStorage.getItem(config.storageKey) || 'null');
 
       if (!validConsentRecord(record)) {
-        return { state: 'unknown', storageAvailable: true };
+        return revokedAt ? 'denied' : unknown;
       }
 
-      return { state: record.analytics, storageAvailable: true };
+      if (record.analytics === 'granted' && ((revokedAt && Date.parse(record.updated) <= revokedAt) ||
+        (globalPrivacyControl() && !record.gpc))) {
+        return 'denied';
+      }
+
+      return record.analytics;
     } catch (error) {
-      return { state: 'unknown', storageAvailable: false };
+      return revokedAt ? 'denied' : unknown;
     }
   }
 
@@ -156,7 +185,9 @@
       version: Number(config.consentVersion),
       analytics: analytics,
       updated: new Date().toISOString(),
-      policyVersion: config.policyVersion || ''
+      policyVersion: config.policyVersion || '',
+      // Remembers that the visitor chose this knowing their browser signals an objection.
+      gpc: globalPrivacyControl()
     };
 
     try {
@@ -185,10 +216,11 @@
   }
 
   /**
-   * Pushes the current consent decision to the WP Consent API when active.
+   * Tells other plugins about a decision. No decision means nothing to tell.
    */
   function syncWpConsentApi(choice) {
-    if (!config.wpConsentApiActive || typeof window.wp_set_consent !== 'function') {
+    if (!config.wpConsentApiActive || config.checkMode || choice === 'unknown' ||
+      typeof window.wp_set_consent !== 'function') {
       return;
     }
 
@@ -417,12 +449,36 @@
     });
   }
 
+  // The server already inspected this page. This catches content added by scripts since then.
+  function sensitiveContentExists() {
+    var hosts = Array.isArray(config.providerHosts) ? config.providerHosts : [];
+    var embedded = Array.from(document.querySelectorAll('iframe[src], script[src], form[action]')).some(function (node) {
+      try {
+        var url = new URL(node.getAttribute('src') || node.getAttribute('action'), window.location.href);
+        return hosts.some(function (entry) {
+          var slash = entry.indexOf('/');
+          var host = slash === -1 ? entry : entry.slice(0, slash);
+          var path = slash === -1 ? '' : entry.slice(slash);
+          return (url.hostname === host || url.hostname.slice(-host.length - 1) === '.' + host) &&
+            url.pathname.indexOf(path) === 0;
+        });
+      } catch (error) {
+        return false;
+      }
+    });
+
+    return embedded || Array.from(document.forms).some(function (form) {
+      return !root.contains(form) && String(form.getAttribute('action') || '').indexOf('wp-comments-post.php') === -1 &&
+        form.querySelector('textarea, input[type="tel"], input[type="password"], input[type="file"], input[type="date"]');
+    });
+  }
+
   function loadAnalytics() {
     if (analyticsLoaded || !effectivePermission()) {
       return;
     }
     var pageView = healthcareMode ? approvedPage() : {
-      page_title: document.title,
+      page_title: String(config.pageTitle || ''),
       page_location: sanitizedLocation(),
       page_referrer: sanitizedReferrer()
     };
@@ -434,7 +490,8 @@
     window.dataLayer = window.dataLayer || [];
     ownedGtag = function () {
       if (healthcareMode && !bootstrapping) {
-        suppressAnalytics();
+        // Another script tried to add its own event. Nothing beyond the page view is allowed.
+        blockPage();
         return;
       }
       window.dataLayer.push(arguments);
@@ -474,9 +531,7 @@
     ownedScript.src = 'https://www.googletagmanager.com/gtag/js?id=' +
       encodeURIComponent(config.measurementId);
     ownedScript.dataset.askFirstAnalytics = 'true';
-    ownedScript.onerror = function () {
-      stopAnalytics(false);
-    };
+    ownedScript.onerror = blockPage;
     document.head.appendChild(ownedScript);
   }
 
@@ -530,7 +585,8 @@
   }
 
   function stopAnalytics(reload) {
-    runtimeBlocked = true;
+    // Once Google's script has run on a page, only a fresh page may start it again.
+    pageBlocked = pageBlocked || analyticsLoaded;
     window['ga-disable-' + config.measurementId] = true;
     if (ownedScript) {
       ownedScript.remove();
@@ -540,7 +596,9 @@
       window.gtag = function () {};
     }
     removeAnalyticsCookies();
-    syncWpConsentApi('denied');
+    if (currentState !== 'unknown') {
+      syncWpConsentApi('denied');
+    }
     if (reload && analyticsLoaded && !reloadPending) {
       reloadPending = true;
       window.setTimeout(function () { window.location.reload(); }, 0);
@@ -557,22 +615,24 @@
     }
   }
 
-  function suppressAnalytics(reload) {
-    localSuppressed = true;
-    setSessionFlag(holdKey, true);
-    try {
-      window.localStorage.setItem(holdKey, '1');
-    } catch (error) {
-      // The session marker still protects this tab when persistent storage fails.
+  function blockPage() {
+    if (!pageBlocked) {
+      pageBlocked = true;
+      stopAnalytics(false);
     }
+  }
+
+  function holdAnalytics() {
+    held = true;
+    writeHold();
     broadcast('hold');
-    stopAnalytics(reload !== false);
+    stopAnalytics(false);
   }
 
   function withdrawAnalytics() {
     currentState = 'denied';
-    setSessionFlag(revokedKey, true);
     var persisted = writeConsent('denied');
+    setSessionValue(revokedKey, persisted ? null : String(Date.now()));
     broadcast('deny');
     stopAnalytics(true);
     renderState();
@@ -590,23 +650,20 @@
       return;
     }
 
-    if (!writeConsent(choice) || !setSessionFlag(revokedKey, false)) {
+    if (!writeConsent(choice) || !setSessionValue(revokedKey, null)) {
       currentState = 'unknown';
       try {
         window.localStorage.removeItem(config.storageKey);
       } catch (error) {
         // Browser restrictions may also prevent removing the previous grant.
       }
-      // Keep a loaded tag stopped if this browser cannot persist a revocation.
-      suppressAnalytics(setSessionFlag(revokedKey, true));
+      setSessionValue(revokedKey, String(Date.now()));
+      blockPage();
       renderState();
       announce(config.storageErrorNotice || '');
       return;
     }
 
-    if (!analyticsLoaded && !localSuppressed && !anotherGoogleTagExists()) {
-      runtimeBlocked = false;
-    }
     currentState = choice;
     renderState();
     closePreferences();
@@ -617,7 +674,7 @@
         announce(config.savedNotice || '');
         loadAnalytics();
       } else {
-        announce(config.sensitiveNotice || config.savedNotice || '');
+        announce((held ? config.heldNotice : config.sensitiveNotice) || config.savedNotice || '');
       }
     } else {
       announce(config.savedNotice || '');
@@ -681,8 +738,8 @@
   window.AskFirstAnalytics = Object.freeze({
     getState: function () { return currentState; },
     getEffectiveState: function () { return effectivePermission() ? 'granted' : 'denied'; },
-    isSuppressed: function () { return localSuppressed; },
-    suppress: function () { suppressAnalytics(); },
+    isSuppressed: function () { return held; },
+    suppress: holdAnalytics,
     openPreferences: openPreferences
   });
 
@@ -692,30 +749,32 @@
       if (syncingConsent || !Object.prototype.hasOwnProperty.call(detail, 'statistics')) {
         return;
       }
-      if (detail.statistics === 'allow' && !eligible()) {
-        syncWpConsentApi('denied');
-        return;
-      }
-      var externalChoice = detail.statistics === 'allow' ? 'granted' : 'denied';
-      if (externalChoice !== currentState) {
-        saveChoice(externalChoice);
+      // Another plugin can take permission away, but only the visitor can give it here.
+      if (detail.statistics === 'deny' && currentState === 'granted') {
+        withdrawAnalytics();
+      } else if (detail.statistics === 'allow') {
+        syncWpConsentApi(currentState);
       }
     });
   }
 
-  window.addEventListener('storage', function (event) {
-    if (event.key === holdKey && event.newValue === '1') {
-      localSuppressed = true;
-      setSessionFlag(holdKey, true);
+  // Another tab decided. Its choice applies here, except that a running page never starts twice.
+  function followOtherTab() {
+    var state = readConsent();
+    if (state === currentState) {
+      return;
+    }
+    currentState = state;
+    if (state === 'granted') {
+      loadAnalytics();
+    } else {
       stopAnalytics(true);
-    } else if (event.key === config.storageKey) {
-      var stored = readConsent();
-      if (stored.state !== 'granted') {
-        currentState = stored.state;
-        setSessionFlag(revokedKey, true);
-        stopAnalytics(true);
-        renderState();
-      }
+    }
+    renderState();
+  }
+  window.addEventListener('storage', function (event) {
+    if (event.key === config.storageKey) {
+      followOtherTab();
     }
   });
   if (typeof window.BroadcastChannel === 'function') {
@@ -727,61 +786,74 @@
     if (channel) {
       channel.onmessage = function (event) {
         if (event.data === 'hold') {
-          localSuppressed = true;
-          setSessionFlag(holdKey, true);
-          stopAnalytics(true);
+          held = true;
+          stopAnalytics(false);
         } else if (event.data === 'deny') {
-          currentState = 'denied';
-          setSessionFlag(revokedKey, true);
-          stopAnalytics(true);
-          renderState();
+          if (readConsent() === 'granted') {
+            setSessionValue(revokedKey, String(Date.now()));
+          }
+          followOtherTab();
         }
       };
     }
   }
 
-  function checkLifecycle(event) {
-    var stored = readConsent();
-    if ((healthcareMode && (window.location.href !== initialLocation || (event && event.persisted))) || readHold()) {
-      suppressAnalytics();
-    } else if (stored.state !== 'granted' && analyticsLoaded) {
-      currentState = stored.state;
-      setSessionFlag(revokedKey, true);
-      stopAnalytics(true);
-      renderState();
+  // A page restored by the back button keeps its old state, so look again.
+  window.addEventListener('pageshow', function () {
+    if (readHold() && !held) {
+      held = true;
+      stopAnalytics(false);
     }
-  }
-  window.addEventListener('pageshow', checkLifecycle);
+    followOtherTab();
+  });
   if (healthcareMode) {
+    // Themes that swap pages without loading them show content nobody reviewed under this address.
     ['pushState', 'replaceState'].forEach(function (method) {
       var original = window.history[method];
       window.history[method] = function (state, unused, url) {
-        if (url != null && new URL(url, window.location.href).href !== initialLocation) {
-          suppressAnalytics();
+        if (url !== undefined && url !== null && pageAddress(url) !== initialPage) {
+          blockPage();
         }
         return original.apply(this, arguments);
       };
     });
-    window.addEventListener('popstate', checkLifecycle);
-    window.addEventListener('hashchange', checkLifecycle);
+    window.addEventListener('popstate', function () {
+      if (pageAddress(window.location.href) !== initialPage) {
+        blockPage();
+      }
+    });
   }
   if ('MutationObserver' in window) {
+    var inspecting = false;
     new MutationObserver(function () {
-      if (analyticsLoaded && !runtimeBlocked && anotherGoogleTagExists()) {
-        suppressAnalytics();
+      if (!analyticsLoaded || pageBlocked || inspecting) {
+        return;
+      }
+      if (anotherGoogleTagExists()) {
+        blockPage();
+        return;
+      }
+      if (healthcareMode) {
+        inspecting = true;
+        window.setTimeout(function () {
+          inspecting = false;
+          if (sensitiveContentExists()) {
+            blockPage();
+          }
+        }, 50);
       }
     }).observe(document.documentElement, { childList: true, subtree: true });
   }
 
-  localSuppressed = readHold();
-  if (healthcareMode && config.sensitiveContext) {
-    suppressAnalytics();
-  }
+  removeLegacyHold();
+  held = readHold();
   if (validMeasurementId(config.measurementId)) {
     window['ga-disable-' + config.measurementId] = true;
   }
-  var stored = readConsent();
-  currentState = stored.state;
+  if (healthcareMode && config.sensitiveContext) {
+    holdAnalytics();
+  }
+  currentState = readConsent();
   renderState();
   if (!effectivePermission()) {
     removeAnalyticsCookies();

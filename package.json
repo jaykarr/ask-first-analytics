@@ -1,7 +1,7 @@
 {
   "name": "ask-first-analytics",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.4.0",
   "type": "module",
   "scripts": {
     "test": "php tests/page-policy-test.php && php tests/healthcare-policy-test.php && AFA_NO_VERIFICATION_CLASS=1 php tests/healthcare-policy-test.php && php tests/admin-contract-test.php && php tests/admin-actions-test.php && php tests/verification-test.php && php tests/launcher-api-test.php",
