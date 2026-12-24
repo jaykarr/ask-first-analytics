@@ -59,8 +59,10 @@ html.ask-first-analytics-prompt-visible body {
 .ask-first-analytics-panel {
   position: fixed !important;
   z-index: var(--afa-z-index) !important;
+  inset-block-start: auto;
   inset-block-end: var(--afa-panel-offset);
   inset-inline-start: 50%;
+  inset-inline-end: auto;
   width: min(
     calc(100% - (2 * var(--afa-panel-offset))),
     var(--afa-panel-width)
@@ -80,6 +82,7 @@ html.ask-first-analytics-prompt-visible body {
   line-height: 1.55;
   text-align: start;
   direction: inherit;
+  overflow-wrap: anywhere;
 }
 
 .ask-first-analytics-prompt {
@@ -97,7 +100,7 @@ html.ask-first-analytics-prompt-visible body {
 
 .ask-first-analytics-prompt .ask-first-analytics-panel__content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
   align-items: center;
   column-gap: clamp(1rem, 3vw, 2rem);
   row-gap: 0.35rem;
@@ -134,19 +137,20 @@ html.ask-first-analytics-prompt-visible body {
 
 .ask-first-analytics-prompt .ask-first-analytics-panel__actions {
   grid-column: 2;
-  grid-row: 1 / -1;
+  grid-row: 1 / span 3;
   display: flex;
+  min-width: 0;
   width: auto;
   margin: 0;
   gap: 0.5rem;
-  align-items: center;
+  align-items: stretch;
 }
 
 .ask-first-analytics-prompt .ask-first-analytics-button {
-  min-height: 2.25rem;
+  min-height: var(--afa-control-height);
   padding: 0.5rem 1rem;
   font-size: 0.8125rem;
-  white-space: nowrap;
+  white-space: normal;
   flex: 1 1 0;
 }
 
@@ -176,6 +180,10 @@ html.ask-first-analytics-prompt-visible body {
 
 .ask-first-analytics-preferences {
   --afa-panel-width: 31rem;
+}
+
+.ask-first-analytics-preferences::backdrop {
+  background: rgb(0 0 0 / 35%);
 }
 
 .ask-first-analytics-panel__content {
@@ -292,7 +300,9 @@ html.ask-first-analytics-prompt-visible body {
 }
 
 .ask-first-analytics-policy-link {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--afa-control-height);
   margin: 0;
   padding: 0.125rem 0;
   color: var(--afa-link);
@@ -330,6 +340,7 @@ html.ask-first-analytics-prompt-visible body {
 
 .ask-first-analytics-choice__option {
   display: flex;
+  min-width: 0;
   gap: 0.625rem;
   align-items: center;
   min-height: 2.75rem;
@@ -363,6 +374,7 @@ html.ask-first-analytics-prompt-visible body {
   z-index: var(--afa-z-index) !important;
   inset-block-end: var(--afa-panel-offset);
   right: var(--afa-panel-offset);
+  max-width: calc(100% - (2 * var(--afa-panel-offset)));
   margin: 0;
   padding: 0;
 }
@@ -374,6 +386,8 @@ html.ask-first-analytics-prompt-visible body {
 
 .ask-first-analytics-fallback .ask-first-analytics-launcher {
   min-height: var(--afa-launcher-height);
+  max-width: 100%;
+  overflow-wrap: anywhere;
   box-shadow: var(--afa-shadow);
 }
 
@@ -398,6 +412,10 @@ html.ask-first-analytics-prompt-visible body {
   .ask-first-analytics-panel__actions,
   .ask-first-analytics-choice {
     grid-template-columns: 1fr;
+  }
+
+  .ask-first-analytics-prompt .ask-first-analytics-panel__actions {
+    display: grid;
   }
 
   .ask-first-analytics-panel {
@@ -439,7 +457,7 @@ html.ask-first-analytics-prompt-visible body {
   }
 }
 
-[dir="rtl"] .ask-first-analytics-panel {
+.ask-first-analytics-preferences:dir(rtl) {
   transform: translateX(50%);
 }
 
@@ -499,7 +517,6 @@ html.ask-first-analytics-prompt-visible body {
 .ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-panel__actions,
 .ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-panel__actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   width: 100%;
   margin: 1rem 0;
@@ -534,6 +551,10 @@ html.ask-first-analytics-prompt-visible body {
   inset-inline-start: 50%;
   inset-inline-end: auto;
   transform: translateX(-50%);
+}
+
+.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt:dir(rtl) {
+  transform: translateX(50%);
 }
 
 .ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt,

@@ -16,6 +16,7 @@ function afa_policy_test_reset(): void
     $GLOBALS['afa_policy_test'] = [
         'settings'        => [
             'enabled'                => true,
+            'healthcare_mode'        => false,
             'measurement_id'         => 'G-TEST123',
             'consent_version'        => 1,
             'site_name'              => 'Test site',
@@ -26,6 +27,8 @@ function afa_policy_test_reset(): void
             'exclude_logged_in'      => true,
             'sensitive_block_names'  => [],
             'banner_description'     => '',
+            'grant_button_label'     => '',
+            'deny_button_label'      => '',
             'debug'                  => false,
         ],
         'request_uri'     => '/public/?private=secret',

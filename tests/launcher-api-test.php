@@ -12,6 +12,16 @@ defined('WP_DEBUG') || define('WP_DEBUG', false);
 
 $GLOBALS['afa_launcher_filter'] = null;
 $GLOBALS['afa_registered_block'] = null;
+$GLOBALS['afa_header_settings'] = [];
+
+function get_option(string $name, mixed $default = false): mixed
+{
+    return 'ask_first_analytics_settings' === $name ? $GLOBALS['afa_header_settings'] : $default;
+}
+function absint(mixed $value): int { return abs((int) $value); }
+function sanitize_text_field(string $value): string { return trim(strip_tags($value)); }
+function sanitize_key(string $value): string { return strtolower((string) preg_replace('/[^a-zA-Z0-9_-]/', '', $value)); }
+function esc_url_raw(string $value): string { return $value; }
 
 function plugin_dir_path(string $file): string
 {
@@ -132,6 +142,12 @@ function afa_launcher_assert(bool $condition, string $message, mixed $actual = n
 }
 
 $default = Ask_First_Analytics_Plugin::get_privacy_choices_control();
+$privacy_headers = Ask_First_Analytics_Plugin::privacy_headers(['Vary' => 'Accept-Encoding']);
+afa_launcher_assert('no-referrer' === $privacy_headers['Referrer-Policy'], 'Upgraded sites default to no document referrers.');
+afa_launcher_assert(str_contains($privacy_headers['Cache-Control'], 'no-store'), 'Healthcare policy must not be publicly cached.');
+afa_launcher_assert(str_contains($privacy_headers['Vary'], 'Cookie'), 'Existing Vary values preserve cookie distinction.');
+$GLOBALS['afa_header_settings'] = ['healthcare_mode' => false];
+afa_launcher_assert(['Vary' => 'Accept-Encoding'] === Ask_First_Analytics_Plugin::privacy_headers(['Vary' => 'Accept-Encoding']), 'Explicit general mode preserves site headers.');
 afa_launcher_assert(str_starts_with($default, '<button '), 'The compatible default must remain a button.', $default);
 afa_launcher_assert(str_contains($default, 'data-afa-part="launcher"'), 'The stable launcher part must be present.', $default);
 afa_launcher_assert(str_contains($default, '>Privacy choices</button>'), 'The default label must remain unchanged.', $default);

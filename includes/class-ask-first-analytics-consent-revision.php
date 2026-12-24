@@ -14,7 +14,7 @@ defined('ABSPATH') || exit;
  */
 final class Ask_First_Analytics_Consent_Revision
 {
-    public const CONTRACT_REVISION = 1;
+    public const CONTRACT_REVISION = 2;
     private const HISTORY_LIMIT = 10;
 
     private static string $forced_reason = '';
@@ -61,6 +61,10 @@ final class Ask_First_Analytics_Consent_Revision
 
         $has_baseline = ! empty($old['consent_contract_hash']);
         $reasons = $has_baseline ? self::change_reasons($old, $new) : [];
+
+        if ([] !== $old && (int) ($old['consent_contract_revision'] ?? 1) !== self::CONTRACT_REVISION) {
+            $reasons[] = 'Analytics consent behavior changed';
+        }
 
         if ('' !== self::$forced_reason) {
             $reasons[] = self::$forced_reason;
@@ -113,7 +117,7 @@ final class Ask_First_Analytics_Consent_Revision
     {
         $reasons = [];
 
-        if ((int) ($old['consent_contract_revision'] ?? self::CONTRACT_REVISION) !== self::CONTRACT_REVISION) {
+        if ((int) ($old['consent_contract_revision'] ?? 1) !== self::CONTRACT_REVISION) {
             $reasons[] = 'Analytics consent behavior changed';
         }
 
@@ -121,7 +125,15 @@ final class Ask_First_Analytics_Consent_Revision
             $reasons[] = 'Analytics destination changed';
         }
 
-        if ((string) ($old['banner_description'] ?? '') !== (string) ($new['banner_description'] ?? '')) {
+        if ((bool) ($old['healthcare_mode'] ?? true) !== (bool) ($new['healthcare_mode'] ?? true)) {
+            $reasons[] = 'Healthcare collection restrictions changed';
+        }
+
+        if (
+            (string) ($old['banner_description'] ?? '') !== (string) ($new['banner_description'] ?? '') ||
+            (string) ($old['grant_button_label'] ?? '') !== (string) ($new['grant_button_label'] ?? '') ||
+            (string) ($old['deny_button_label'] ?? '') !== (string) ($new['deny_button_label'] ?? '')
+        ) {
             $reasons[] = 'Visitor-facing analytics wording changed';
         }
 
@@ -153,7 +165,7 @@ final class Ask_First_Analytics_Consent_Revision
     }
 
     /**
-     * Establishes migration metadata without invalidating existing choices.
+     * Establishes migration metadata and renews choices after contract changes.
      */
     public static function ensure_metadata(): void
     {
@@ -264,9 +276,12 @@ final class Ask_First_Analytics_Consent_Revision
     {
         $contract = [
             'contract_revision'     => self::CONTRACT_REVISION,
+            'healthcare_mode'        => (bool) ($settings['healthcare_mode'] ?? true),
             'measurement_id'        => (string) ($settings['measurement_id'] ?? ''),
             'privacy_policy_url'    => (string) ($settings['privacy_policy_url'] ?? ''),
             'banner_description'    => (string) ($settings['banner_description'] ?? ''),
+            'grant_button_label'    => (string) ($settings['grant_button_label'] ?? ''),
+            'deny_button_label'     => (string) ($settings['deny_button_label'] ?? ''),
             'exclude_logged_in'     => ! empty($settings['exclude_logged_in']),
             'page_ids'              => array_values((array) ($settings['excluded_page_ids'] ?? [])),
             'path_prefixes'         => array_values((array) ($settings['excluded_path_prefixes'] ?? [])),

@@ -15,7 +15,7 @@ defined('ABSPATH') || exit;
 final class Ask_First_Analytics_Diagnostics
 {
     public const OPTION_NAME = 'ask_first_analytics_diagnostics';
-    private const MAX_SCAN_URLS = 10;
+    private const MAX_SCAN_URLS = 100;
 
     /**
      * Registers administrator actions.
@@ -64,16 +64,66 @@ final class Ask_First_Analytics_Diagnostics
             $blockers[] = __('A competing Google tag was observed in rendered HTML.', 'ask-first-analytics');
         }
 
+        $source_blockers = array_values(array_unique($blockers));
+        $scan_status = self::scan_status(
+            is_array($last_scan) ? $last_scan : [],
+            class_exists('Ask_First_Analytics_Verification') ? Ask_First_Analytics_Verification::context_hash($settings) : ''
+        );
+        $verification = class_exists('Ask_First_Analytics_Verification')
+            ? Ask_First_Analytics_Verification::report($settings) : ['status' => 'not_assessed', 'record' => []];
+        if (! empty($settings['healthcare_mode'])) {
+            if ('checked' !== $scan_status) {
+                $blockers[] = __('A current complete initial HTML scan is required in healthcare mode.', 'ask-first-analytics');
+            }
+            if (! class_exists('Ask_First_Analytics_Verification') || ! Ask_First_Analytics_Verification::collection_permitted($settings)) {
+                $blockers[] = __('A current site verification record is required. Use isolated staging qualification for synthetic tests.', 'ask-first-analytics');
+            }
+            if (! empty($site_kit['active']) && null === $site_kit['use_snippet']) {
+                $blockers[] = __('Site Kit tag placement is unknown; resolve it before healthcare collection.', 'ask-first-analytics');
+                $source_blockers[] = end($blockers);
+            }
+        }
+
         return [
             'environment'      => $environment,
             'site_kit'         => $site_kit,
             'candidate_plugins' => self::candidate_plugins(),
             'last_scan'        => is_array($last_scan) ? $last_scan : [],
+            'scan_status'      => $scan_status,
+            'verification'     => $verification,
+            'source_blockers'  => $source_blockers,
             'blockers'         => array_values(array_unique($blockers)),
             'ready'            => [] === $blockers,
             'enabled'          => ! empty($settings['enabled']),
             'measurement_id'   => $measurement_id,
         ];
+    }
+
+    /** Initial HTML is a bounded source check, never proof of runtime traffic. */
+    public static function scan_status(array $scan, string $current_hash, ?int $now = null): string
+    {
+        if ([] === $scan) {
+            return 'not_assessed';
+        }
+        $pages = $scan['pages'] ?? [];
+        if (! is_array($pages) || [] === $pages) {
+            return 'partial';
+        }
+        foreach ($pages as $page) {
+            if (($page['status'] ?? '') !== 'checked') {
+                return 'failed';
+            }
+        }
+        if (empty($scan['complete']) || count($pages) !== (int) ($scan['expected_count'] ?? 0)) {
+            return 'partial';
+        }
+        $time = strtotime((string) ($scan['scanned_at'] ?? ''));
+        $now ??= time();
+        if (false === $time || $time > $now + 300 || $time < $now - 30 * 86400
+            || '' === $current_hash || ($scan['context_hash'] ?? '') !== $current_hash) {
+            return 'stale';
+        }
+        return ! empty($scan['competing_tag_observed']) ? 'failed' : 'checked';
     }
 
     /**
@@ -85,6 +135,15 @@ final class Ask_First_Analytics_Diagnostics
     public static function known_blockers(array $settings): array
     {
         return (array) self::configuration_report($settings)['blockers'];
+    }
+
+    /** The staging exception must not bypass known or unknown competing sources. */
+    public static function sources_clear(array $settings): bool
+    {
+        $site_kit = self::site_kit_state((string) ($settings['measurement_id'] ?? ''));
+        $scan = get_option(self::OPTION_NAME, []);
+        return (empty($site_kit['active']) || false === $site_kit['use_snippet'])
+            && empty($scan['competing_tag_observed']);
     }
 
     /**
@@ -171,7 +230,7 @@ final class Ask_First_Analytics_Diagnostics
         $pages = [];
         $competing_tag_observed = false;
 
-        foreach ($urls as $target) {
+        foreach (array_slice($urls, 0, self::MAX_SCAN_URLS) as $target) {
             $response = wp_safe_remote_get(
                 $target['url'],
                 [
@@ -210,7 +269,7 @@ final class Ask_First_Analytics_Diagnostics
                 [
                     'url'       => $target['url'],
                     'post_id'   => $target['post_id'],
-                    'status'    => $status_code >= 200 && $status_code < 400 ? 'checked' : 'http_error',
+                    'status'    => $status_code >= 200 && $status_code < 300 ? 'checked' : 'http_error',
                     'http_code' => $status_code,
                 ],
                 $inspection
@@ -222,6 +281,9 @@ final class Ask_First_Analytics_Diagnostics
             'environment'            => function_exists('wp_get_environment_type') ? wp_get_environment_type() : 'production',
             'pages'                  => $pages,
             'competing_tag_observed' => $competing_tag_observed,
+            'complete'               => count($urls) <= self::MAX_SCAN_URLS,
+            'expected_count'         => count($urls),
+            'context_hash'           => Ask_First_Analytics_Verification::context_hash(Ask_First_Analytics_Settings::get_effective_settings()),
         ];
 
         update_option(self::OPTION_NAME, $report, false);
@@ -345,7 +407,13 @@ final class Ask_First_Analytics_Diagnostics
         }
 
         $settings = Ask_First_Analytics_Settings::get_stored_settings();
-        $candidate_ids = array_slice((array) $settings['excluded_page_ids'], 0, 4);
+        $candidate_ids = (array) $settings['excluded_page_ids'];
+        foreach (Ask_First_Analytics_Healthcare::approved_posts() as $page) {
+            $candidate_ids[] = (int) $page['id'];
+        }
+        foreach ((array) $settings['excluded_path_prefixes'] as $path) {
+            $targets[] = ['url' => home_url($path), 'post_id' => 0];
+        }
         $recent_ids = get_posts(
             [
                 'post_type'      => Ask_First_Analytics_Content_Inventory::public_post_types(),
@@ -369,13 +437,17 @@ final class Ask_First_Analytics_Diagnostics
             }
         }
 
-        $home_host = strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST));
+        $home_parts = wp_parse_url(home_url('/'));
         $unique = [];
 
         foreach ($targets as $target) {
             $url = esc_url_raw((string) $target['url'], ['http', 'https']);
 
-            if ('' === $url || strtolower((string) wp_parse_url($url, PHP_URL_HOST)) !== $home_host) {
+            $parts = wp_parse_url($url);
+            if ('' === $url || ! is_array($parts) || ! is_array($home_parts)
+                || strtolower((string) ($parts['host'] ?? '')) !== strtolower((string) ($home_parts['host'] ?? ''))
+                || ($parts['scheme'] ?? '') !== ($home_parts['scheme'] ?? '')
+                || ($parts['port'] ?? null) !== ($home_parts['port'] ?? null)) {
                 continue;
             }
 
@@ -386,7 +458,7 @@ final class Ask_First_Analytics_Diagnostics
             ];
         }
 
-        return array_slice(array_values($unique), 0, self::MAX_SCAN_URLS);
+        return array_values($unique);
     }
 
     private static function contains_google_tag_signal(string $value): bool

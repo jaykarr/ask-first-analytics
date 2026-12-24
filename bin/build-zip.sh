@@ -36,6 +36,7 @@ cp -p "${plugin_source}/LICENSE" "${package_root}/"
 cp -Rp "${plugin_source}/assets" "${package_root}/"
 cp -p "${plugin_source}"/includes/*.php "${package_root}/includes/"
 cp -Rp "${plugin_source}/lib" "${package_root}/lib"
+cp -Rp "${plugin_source}/docs" "${package_root}/docs"
 
 artifact="${artifact_dir}/ask-first-analytics-${version}.zip"
 (

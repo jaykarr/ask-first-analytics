@@ -1,0 +1,39 @@
+/* Minimal native WordPress frame for local renderer verification, not plugin UI. */
+* { box-sizing: border-box; }
+body { color: #1d2327; background: #f0f0f1; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; }
+a { color: #2271b1; }
+a:hover { color: #135e96; }
+a:focus, button:focus, input:focus, select:focus, textarea:focus, summary:focus { outline: 2px solid #2271b1; outline-offset: 2px; }
+h1 { font-size: 23px; font-weight: 400; line-height: 1.3; }
+h2 { font-size: 18px; line-height: 1.4; }
+h3 { font-size: 15px; }
+code { background: #f0f0f1; padding: 2px 4px; font-size: 12px; overflow-wrap: anywhere; }
+button, input, select, textarea { font: inherit; }
+input[type="text"], input[type="url"], input[type="search"], input[type="file"], input:not([type]), select, textarea { background: #fff; border: 1px solid #8c8f94; border-radius: 4px; padding: 5px 8px; color: #2c3338; min-height: 32px; }
+input[type="checkbox"] { width: 16px; height: 16px; margin: 2px 4px 0 0; vertical-align: top; accent-color: #2271b1; }
+.regular-text { width: 25em; }
+.large-text { width: 100%; }
+.description { color: #646970; font-size: 13px; }
+.button { color: #2271b1; border: 1px solid #2271b1; border-radius: 3px; background: #f6f7f7; cursor: pointer; display: inline-block; line-height: 2.15; padding: 0 10px; min-height: 30px; text-decoration: none; }
+.button-primary { background: #2271b1; color: #fff; }
+.button:disabled { border-color: #dcdcde; color: #646970; background: #f6f7f7; cursor: default; }
+.nav-tab-wrapper { border-bottom: 1px solid #c3c4c7; display: flex; align-items: end; gap: 6px; padding-top: 9px; }
+.nav-tab { color: #50575e; background: #dcdcde; border: 1px solid #c3c4c7; border-bottom: 0; padding: 5px 10px; font-size: 14px; font-weight: 600; text-decoration: none; }
+.nav-tab-active { color: #000; background: #f0f0f1; }
+.widefat { border: 1px solid #c3c4c7; background: #fff; border-spacing: 0; width: 100%; table-layout: fixed; }
+.widefat th, .widefat td { padding: 8px 10px; text-align: left; line-height: 1.5; overflow-wrap: anywhere; }
+.widefat thead th { border-bottom: 1px solid #c3c4c7; }
+.striped tbody tr:nth-child(odd) { background: #f6f7f7; }
+.row-actions { font-size: 12px; margin-top: 4px; }
+.screen-reader-text { clip-path: inset(50%); height: 1px; margin: -1px; overflow: hidden; padding: 0; position: absolute; width: 1px; }
+.notice { background: #fff; border-left: 4px solid #72aee6; margin: 12px 0; padding: 1px 12px; }
+.notice-error { border-left-color: #d63638; }
+.notice-success { border-left-color: #00a32a; }
+.notice-warning { border-left-color: #dba617; }
+#wpadminbar { align-items: center; background: #1d2327; color: #f0f0f1; display: flex; gap: 24px; height: 32px; padding: 0 12px; }
+#adminmenu { background: #1d2327; color: #c3c4c7; display: flex; flex-direction: column; gap: 20px; position: absolute; top: 32px; bottom: 0; width: 160px; padding: 24px 12px; }
+#adminmenu strong { color: #fff; }
+#wpbody-content { margin-left: 160px; padding: 0 20px 30px; }
+.wrap { margin: 10px 0 0; }
+@media (max-width: 960px) { #adminmenu { width: 36px; padding: 0; } #adminmenu > * { display: none; } #wpbody-content { margin-left: 36px; } }
+@media (max-width: 600px) { #adminmenu { display: none; } #wpbody-content { margin-left: 0; padding: 0 10px 20px; } #wpadminbar { height: 46px; } .nav-tab-wrapper { flex-wrap: wrap; } }

@@ -4,8 +4,12 @@
   });
 
   window.__askFirstAnalyticsMockCommands = commands;
+  var requests = [];
 
   commands.forEach(function (command) {
+    if (window['ga-disable-G-TEST123']) {
+      return;
+    }
     if (command[0] !== 'event' || command[1] !== 'page_view') {
       return;
     }
@@ -21,9 +25,11 @@
       request.searchParams.set('dr', fields.page_referrer);
     }
 
-    window.fetch(request.toString(), { mode: 'no-cors', keepalive: true });
+    requests.push(window.fetch(request.toString(), { mode: 'no-cors', keepalive: true }));
   });
 
-  window.__askFirstAnalyticsMockProcessed = true;
+  Promise.all(requests).then(function () {
+    window.__askFirstAnalyticsMockProcessed = true;
+  });
 })();
 

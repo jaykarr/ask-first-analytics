@@ -50,6 +50,14 @@ final class Ask_First_Analytics_Page_Policy
             $reasons[] = 'logged_in_user';
         }
 
+        if (! empty($settings['healthcare_mode'])) {
+            $reasons = array_merge($reasons, Ask_First_Analytics_Healthcare::request_reasons($post_id, $path));
+
+            if (! class_exists('Ask_First_Analytics_Verification') || ! Ask_First_Analytics_Verification::collection_permitted($settings)) {
+                $reasons[] = 'healthcare_verification_required';
+            }
+        }
+
         if ($post_id > 0 && in_array($post_id, $settings['excluded_page_ids'], true)) {
             $reasons[] = 'excluded_page_id';
         }
@@ -167,6 +175,14 @@ final class Ask_First_Analytics_Page_Policy
             && self::post_contains_sensitive_block($post_id, (array) $settings['sensitive_block_names'])
         ) {
             $reasons[] = 'sensitive_block';
+        }
+
+        if (! empty($settings['healthcare_mode'])) {
+            $reasons = array_merge($reasons, Ask_First_Analytics_Healthcare::content_reasons($post_id));
+
+            if (! Ask_First_Analytics_Healthcare::is_approved($post_id)) {
+                $reasons[] = 'healthcare_page_review_required';
+            }
         }
 
         return array_values(array_unique($reasons));

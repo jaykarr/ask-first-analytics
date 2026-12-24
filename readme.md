@@ -1,15 +1,21 @@
 # Ask First Analytics
 
-Consent-first Google Analytics 4 for WordPress.
+Consent-first Google Analytics 4 for WordPress, with reviewed public-page
+restrictions for healthcare sites.
 
 Ask First Analytics keeps the Google tag out of the initial document, asks
 visitors before optional analytics loads, stores the choice only in that
-browser's first-party storage, and suppresses analytics on configured sensitive
-pages.
+browser's first-party storage, and suppresses analytics on sensitive pages and
+patient workflows. Version 1.3.0 defaults to restricted healthcare mode, including
+upgrades: collection requires current page approval, a human property/risk review
+and a successful real-tag acceptance receipt.
 
-It does not claim legal compliance. Each site owner remains responsible for
-provider configuration, sensitive-page classification, public policy language,
-and release testing.
+It does not certify HIPAA compliance. Google prohibits PHI in Analytics and does
+not offer an Analytics BAA; visitor consent is not HIPAA authorization. Each site
+owner must review actual disclosures and deployment behavior. Start with the
+[healthcare verification protocol](docs/healthcare-site-verification.md) and
+[review worksheet](docs/healthcare-review-record.example.json). For the admin
+setup and maintenance flow, see [admin journeys](docs/admin-user-journeys.md).
 
 ## Screenshots
 
@@ -23,21 +29,11 @@ and release testing.
 
 ## Why Ask First Analytics?
 
-Most consent plugins are designed for advertising networks and retargeting — they manage dozens of cookie categories, load external vendor scripts, and add visual complexity. **Ask First Analytics is different:**
-
-| | Ask First Analytics | Typical consent plugins |
-|---|---|---|
-| **Purpose** | Ethical site analytics only | Multi-vendor ad/tracking consent |
-| **External requests before consent** | Zero | Vendor scripts load immediately |
-| **Storage** | Browser localStorage only | Cookies + vendor cloud |
-| **Dependencies** | None | jQuery, vendor SDK, external CSS |
-| **Consent categories** | One: optional analytics | Dozens: necessary, functional, performance, targeting… |
-| **Configuration** | One measurement ID | Cookie audits, vendor mapping, legal templates |
-| **Sensitive page protection** | Built-in | Not available |
-| **WP Consent API** | Built-in (provider + listener) | Varies |
-| **Designed for** | Therapists, healthcare, any privacy-focused site | E-commerce, advertising-driven sites |
-
-If you run a therapy practice, healthcare office, or any site where visitor privacy is paramount and you just want to understand which pages people visit — this plugin is built for you.
+The plugin supplies one optional analytics choice, accessible theme-integrated
+controls, deny-only page policy and WP Consent API integration. Restricted mode
+adds positive page approval, neutral page metadata, patient-session suppression
+and a review gate. Competing tags and the actual GA SDK require separate network
+verification; the plugin does not control every script installed on a website.
 
 ## Requirements
 
@@ -53,16 +49,25 @@ If you run a therapy practice, healthcare office, or any site where visitor priv
 2. Install the versioned ZIP through **Plugins -> Add Plugin -> Upload Plugin**.
 3. Activate **Ask First Analytics**.
 4. Open **Settings -> Analytics Privacy**.
-5. Add the site's GA4 measurement ID and review the automatically suggested
-   content exclusions.
+5. Add the site's GA4 measurement ID. Review exclusions and individually approve
+   eligible public content; existing pages do not become approved automatically.
 6. Add the persistent control to the site's footer.
 7. Disable every other tag source. If Site Kit is connected, turn off
    **Place Google Analytics code** while leaving reporting connected.
-8. Run the rendered-page check and resolve any competing tag evidence.
-9. Enable the plugin's analytics switch.
-10. Purge page and CDN caches.
-11. Run the unknown, denied, granted, sensitive-page, and withdrawal tests in a
-    private browser before production use.
+8. Review the exact Google property/stream, legal/risk assessment and patient
+   session integrations. Run the rendered-HTML check and resolve competing tags.
+9. Follow the [synthetic commissioning protocol](docs/healthcare-site-verification.md#commissioning-without-a-production-bypass)
+   to run the real Google tag suite before recording site acceptance. A different
+   staging-origin receipt cannot unlock the production origin.
+10. Complete the human review fields and import the passing receipt. Current
+    verification is required for restricted production collection.
+11. Remove qualification configuration, purge page/CDN caches and complete the
+    documented desktop/mobile, integration and site acceptance checks before
+    enabling production analytics.
+
+Upgrades to 1.3.0 fail closed until these reviews exist. Plan the review before
+upgrading a site that relies on existing analytics collection. Turning off
+restricted mode removes healthcare gates and does not approve healthcare use.
 
 ## Persistent control
 
@@ -99,7 +104,7 @@ arguments as the second filter parameter.
 
 If analytics is configured and the theme does not place a control, the plugin
 adds a fixed fallback button at `wp_footer`. Its corner is selectable under
-**Visitor experience** and filterable per site:
+**Consent prompt** and filterable per site:
 
 ```php
 add_filter(
@@ -116,10 +121,21 @@ Analytics is always disabled for:
 
 - administration, REST, feeds, previews, error pages, and other non-public
   requests;
-- logged-in users when that setting is enabled;
+- search, private/password-protected content and non-public posts;
+- logged-in users, patient workflows and query-bearing requests in restricted
+  mode (WordPress login alone does not identify every patient session);
 - configured page IDs, path prefixes, post types, and block names;
 - content marked **Sensitive page: disable analytics**; and
 - requests denied by the site filter.
+
+Restricted mode also requires a current individual approval for a published
+public post/page. Sensitive intake, appointment, confirmation, account and portal
+routes must be reviewed and excluded even when their names evade built-in
+recognition. Content/template/slug changes invalidate affected approval. A
+browser that enters a sensitive workflow remains suppressed on later public
+pages and future sessions until a controlled browser-site-data reset. Integrate external patient sessions with
+`ask_first_analytics_sensitive_context` and stable integration review hashes;
+see the verification protocol.
 
 The filter is deny-only:
 
@@ -250,8 +266,10 @@ are appropriate for site-specific typography or interaction details:
 | Hook | Type | Purpose |
 |---|---|---|
 | `ask_first_analytics_allowed` | Filter | Deny-only page policy extension. Receives `bool $allowed` and `array $context`. Cannot override built-in denials. |
+| `ask_first_analytics_sensitive_context` | Filter | Return true for a trusted patient/session context; supplies a hard healthcare denial and browser session hold. |
+| `ask_first_analytics_review_context` | Filter | Stable integration versions/configuration hashes for review invalidation; never patient or visitor data. |
 | `ask_first_analytics_launcher_html` | Filter | Modify the final launcher button/link markup. Receives `string $html` and `array $args`. |
-| `ask_first_analytics_consent_config` | Filter | Modify the JSON config passed to the browser script. Receives `array $config`, `array $settings`, `array $decision`. |
+| `ask_first_analytics_consent_config` | Filter | Modify visitor UI configuration. Receives `array $config`, `array $settings`, `array $decision`. Security-critical restrictions and approved metadata are reasserted after extensions. |
 | `ask_first_analytics_settings_defaults` | Filter | Override default settings from a must-use plugin or managed host. Receives `array $defaults`. |
 | `ask_first_analytics_footer_priority` | Filter | Change the `wp_footer` priority for the consent component. Default `1`. Also configurable via the `ASK_FIRST_ANALYTICS_FOOTER_PRIORITY` constant. |
 | `ask_first_analytics_fallback_position` | Filter | Change the fallback launcher corner. Returns `bottom-left` or `bottom-right`. |
@@ -276,17 +294,36 @@ keeps brand and site-policy decisions out of the reusable plugin.
 - Consent key: `ask_first_analytics_consent`
 - Consent stays in `localStorage` on the current browser origin.
 - No consent choice is posted to WordPress or a consent vendor.
-- Unknown, malformed, unavailable, or outdated storage blocks analytics.
+- Unknown, malformed, unavailable, or outdated storage blocks analytics. Failed
+  storage writes cannot grant permission; withdrawal disables collection even
+  when saving the new preference fails.
 - The consent generation advances automatically after material changes to the
   analytics destination, visitor wording, policy, or eligibility rules.
 - The Google tag is not present in initial HTML.
 - Basic Consent Mode v2 grants only `analytics_storage`; all advertising
   purposes remain denied.
-- Automatic page views and Google Signals are disabled.
-- The plugin sends one reviewed `page_view` containing title, origin plus path,
-  and a minimized referrer. Query strings and fragments are removed.
+- The plugin disables automatic page views and Google Signals in its own
+  configuration. The actual GA stream must separately disable enhanced
+  measurement and history-based page views; the plugin does not verify remote
+  Google settings through an API.
+- Restricted mode sends a manual `page_view` with `Public page N`, a neutral
+  `/analytics/page-N/` URL and an empty referrer. These defaults also apply to
+  SDK configuration. The SDK may generate session/browser identifiers and
+  automatic events; actual traffic requires review. This is not a
+  de-identification claim.
+- Effective WP Consent API statistics permission stays denied in excluded,
+  unavailable and suppressed contexts, even when a visitor's saved preference
+  is granted. Other software may ignore that shared permission.
+- History, fragment and query changes suppress collection. Dynamic navigation
+  is unsupported. `window.AskFirstAnalytics.suppress()` lets integrations stop
+  collection before sensitive content appears; it does not automatically resume.
 - Withdrawal disables the measurement ID, updates consent when possible,
   removes accessible `_ga` cookies, and reloads into a tag-free document.
+
+The HTML diagnostics check rendered markup, not runtime requests or Google
+property settings. An exported review record identifies the build, approvals,
+reviewer, date and evidence; it is not proof of site compliance. See the
+[site acceptance checklist and incident procedure](docs/healthcare-site-verification.md).
 
 ## Development
 
@@ -297,13 +334,38 @@ php tests/page-policy-test.php
 php tests/admin-contract-test.php
 php tests/launcher-api-test.php
 bash bin/build-zip.sh
+npm run test:browser
+npm run test:real-tag
 ```
 
 The dependency-free PHP suite exercises the server-side deny policy without
-changing a WordPress site. A separate staging smoke test should confirm one
-approved view in GA4 Realtime.
+changing a WordPress site. Browser regression tests use a mock Google tag. The
+separate opt-in real-tag suite operates a synthetic HTTPS commissioning site;
+without its environment configuration it explicitly skips site acceptance.
+Neither source tests nor a Realtime view qualify a live site. See
+[CONTRIBUTING.md](CONTRIBUTING.md) and the verification protocol for evidence
+boundaries and runner configuration.
 
 ## Changelog
+
+### 1.3.0
+
+- Added a task-based Setup checklist, clearer page decisions and status, live
+  consent text preview, receipt file loading, and recoverable review/action errors.
+- Default restricted healthcare mode requires current public-page approval and
+  human site review with an actual Google tag acceptance receipt.
+- Replaced raw healthcare page metadata with neutral static values; strengthened
+  patient/session, query, referrer and dynamic-navigation denials.
+- Kept effective shared consent denied in blocked contexts and hardened
+  withdrawal, cookie cleanup, storage failure and tab/lifecycle restrictions.
+- Added review export/staleness gates, real-wire tests and a site-specific
+  verification, risk-analysis and incident protocol.
+
+### 1.2.1
+
+- Refactored consent prompt layout into a condensed full-width banner default
+- Added left (`card-left`), center (`card-center`), and right (`card-right` / `corner`) card alignment variants
+- Added admin settings for customizable Accept (`grant_button_label`) and Decline (`deny_button_label`) button text
 
 ### 1.2.0
 
