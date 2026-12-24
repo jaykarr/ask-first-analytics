@@ -10,11 +10,13 @@ const consentJs = await fs.readFile(path.join(pluginDir, 'assets/consent.js'), '
 const consentCss = await fs.readFile(path.join(pluginDir, 'assets/consent.css'), 'utf8');
 const mockGtag = await fs.readFile(path.join(currentDir, 'fixtures/mock-gtag.js'), 'utf8');
 
-function record(analytics, version = 1) {
+test.describe.configure({ mode: 'parallel' });
+
+function record(analytics, version = 1, updated = new Date().toISOString()) {
   return JSON.stringify({
     version,
     analytics,
-    updated: '2026-07-26T12:00:00.000Z'
+    updated
   });
 }
 
@@ -32,6 +34,9 @@ function harness({
   wpConsentApiActive = false,
   siteBasePath = '/',
   policyVersion = '',
+  validUntil = Math.floor(Date.now() / 1000) + 86400,
+  providerHosts = ['calendly.com', 'docs.google.com/forms'],
+  bodyHtml = '',
   direction = 'ltr',
   fallbackPosition = '',
   promptDescription = 'Optional analytics helps improve this site.',
@@ -53,12 +58,16 @@ function harness({
     wpConsentApiActive,
     siteBasePath,
     policyVersion,
+    validUntil,
+    providerHosts,
+    pageTitle: healthcareMode ? '' : 'Server title',
     promptVariant: omitPromptVariant ? undefined : promptVariant,
     privacyPolicyUrl: 'https://site.test/privacy/',
     storageErrorNotice: 'Storage error',
     savedNotice: 'Choice saved',
     withdrawnNotice: 'Analytics off',
     sensitiveNotice: 'Saved; sensitive page',
+    heldNotice: 'Saved; off for this visit',
     unavailableNotice
   }).replaceAll('<', '\\u003c');
 
@@ -67,7 +76,6 @@ function harness({
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  ${healthcareMode ? '<meta name="referrer" content="no-referrer">' : ''}
   <title>Test page</title>
   <style>${themeCss}\n${consentCss}</style>
 </head>
@@ -75,6 +83,7 @@ function harness({
   <main style="min-height:120vh;padding:2rem">
     <h1>Consent test</h1>
     <form><label>Email <input type="email" name="email"></label><button type="submit">Primary page action</button></form>
+    ${bodyHtml}
   </main>
   ${fallbackPosition ? '' : launcher}
   <div id="ask-first-analytics" class="ask-first-analytics-root ask-first-analytics-root--prompt-${promptVariant}" data-analytics-allowed="${allowed}" data-prompt-variant="${promptVariant}">
@@ -115,7 +124,7 @@ function harness({
 </html>`;
 }
 
-async function openHarness(page, options = {}, url = 'https://site.test/allowed/?private=secret#fragment') {
+async function openHarness(page, options = {}, url = options.healthcareMode ? 'https://site.test/allowed/#fragment' : 'https://site.test/allowed/?private=secret#fragment') {
   const requests = [];
 
   page.on('request', request => {
@@ -245,7 +254,7 @@ test.describe('Rendered consent controls', () => {
     expect(await page.evaluate(() => localStorage.getItem('ask_first_analytics_consent'))).toBeNull();
     await page.reload();
     await waitForDenied(page);
-    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('denied');
     await expect(page.locator('script[data-ask-first-analytics]')).toHaveCount(0);
     expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
   });
@@ -270,7 +279,7 @@ test.describe('Rendered consent controls', () => {
     await expect(page.getByRole('dialog').locator('[data-afa-preferences-status]')).toHaveText('Storage error');
     await page.waitForTimeout(100);
     expect(navigations).toBe(0);
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ask_first_analytics_consent')).analytics)).toBe('granted');
+    expect(await storedChoice(page)).toBe('granted');
     expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
   });
 
@@ -440,11 +449,26 @@ test.describe('Touch consent controls', () => {
 });
 
 test.describe('Ask First Analytics', () => {
-  test('component CSS is layered with only deliberate safeguards armored', async () => {
+  test('themes can restyle through variables but not reach the choice buttons by accident', async ({ page }) => {
     expect(consentCss).toContain('@layer ask-first-analytics');
-    expect(consentCss).toContain('--afa-control-height');
-    expect(consentCss).toContain('--afa-launcher-height');
-    expect(consentCss.match(/!important/g) || []).toHaveLength(15);
+    await openHarness(page, {
+      themeCss: `
+        html { font-size: 10px; }
+        button, .entry-content button { background: hotpink; text-transform: uppercase; width: 100%; border-radius: 99px; letter-spacing: 4px; }
+        button:last-child { background: #0a0; font-size: 30px; }
+        h2 { font-size: 60px; } p { font-size: 8px; } a { color: #eee; } section { padding: 200px; }
+        :root { --afa-surface: #102030; --afa-text: #ffffff; }`
+    });
+    const style = name => page.getByRole('button', { name }).evaluate(node => {
+      const { backgroundColor, color, fontSize, fontWeight, borderRadius, textTransform, letterSpacing } = getComputedStyle(node);
+      return { backgroundColor, color, fontSize, fontWeight, borderRadius, textTransform, letterSpacing };
+    });
+    const allow = await style('Allow analytics');
+    expect(allow).toEqual(await style('Continue without analytics'));
+    expect(allow.textTransform).toBe('none');
+    expect(allow.backgroundColor).not.toBe('rgb(255, 105, 180)');
+    expect(parseFloat(allow.fontSize)).toBeGreaterThanOrEqual(15);
+    await expect(page.locator('[data-afa-component="prompt"]')).toHaveCSS('background-color', 'rgb(16, 32, 48)');
   });
 
   test('unlayered site CSS can override launcher dimensions without important', async ({ page }) => {
@@ -622,9 +646,7 @@ test.describe('Ask First Analytics', () => {
     expect((await context.cookies()).some(cookie => cookie.name === '_ga')).toBe(false);
 
     await page.waitForTimeout(450);
-    expect(await page.evaluate(() => JSON.parse(
-      localStorage.getItem('ask_first_analytics_consent')
-    ).analytics)).toBe('denied');
+    expect(await storedChoice(page)).toBe('denied');
     expect(requests.filter(url => url.includes('googletagmanager.com/gtag/js'))).toHaveLength(1);
   });
 
@@ -738,6 +760,11 @@ async function installWpConsentApi(context) {
   });
 }
 
+async function storedChoice(page) {
+  await expect.poll(() => page.evaluate(() => Boolean(window.AskFirstAnalytics)).catch(() => false)).toBe(true);
+  return page.evaluate(() => JSON.parse(localStorage.getItem('ask_first_analytics_consent')).analytics);
+}
+
 async function waitForDenied(page) {
   await expect.poll(() => page.evaluate(() => window.AskFirstAnalytics?.getEffectiveState()).catch(() => null))
     .toBe('denied');
@@ -826,7 +853,7 @@ test.describe('Restricted healthcare collection', () => {
     expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('granted');
     await waitForDenied(page);
     expect(await page.evaluate(() => window.__wpConsent.some(([, value]) => value === 'allow'))).toBe(false);
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ask_first_analytics_consent')).analytics)).toBe('granted');
+    expect(await storedChoice(page)).toBe('granted');
     expect(requests).toEqual([]);
   });
 
@@ -835,17 +862,25 @@ test.describe('Restricted healthcare collection', () => {
     const requests = await openHarness(page, { healthcareMode: true, allowed: false, wpConsentApiActive: true });
     await page.evaluate(() => document.dispatchEvent(new CustomEvent('wp_listen_for_consent_change', { detail: { statistics: 'allow' } })));
     expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('unknown');
-    expect(await page.evaluate(() => window.__wpConsent.at(-2))).toEqual(['statistics', 'deny']);
+    expect(await page.evaluate(() => window.__wpConsent)).toEqual([]);
     expect(requests).toEqual([]);
   });
 
-  test('eligible external WP allow grants statistics while anonymous remains denied', async ({ context, page }) => {
+  test('another plugin cannot answer for the visitor, but can withdraw permission', async ({ context, page }) => {
     await installWpConsentApi(context);
-    await openHarness(page, { healthcareMode: true, wpConsentApiActive: true });
-    await page.evaluate(() => document.dispatchEvent(new CustomEvent('wp_listen_for_consent_change', { detail: { statistics: 'allow' } })));
+    const requests = await openHarness(page, { healthcareMode: true, wpConsentApiActive: true });
+    const fromOtherPlugin = value => page.evaluate(statistics => document.dispatchEvent(
+      new CustomEvent('wp_listen_for_consent_change', { detail: { statistics } })), value);
+    expect(await page.evaluate(() => window.__wpConsent)).toEqual([]);
+    await fromOtherPlugin('allow');
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('unknown');
+    expect(requests).toEqual([]);
+    await page.getByRole('button', { name: 'Allow analytics' }).click();
     await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
-    expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('granted');
-    expect(await page.evaluate(() => window.__wpConsent.filter(([category]) => category === 'statistics-anonymous').every(([, value]) => value === 'deny'))).toBe(true);
+    expect(await page.evaluate(() => window.__wpConsent)).toEqual([['statistics', 'allow'], ['statistics-anonymous', 'deny']]);
+    await fromOtherPlugin('deny');
+    await waitForDenied(page);
+    expect(await storedChoice(page)).toBe('denied');
   });
 
   test('patient-context hold survives navigation back to a public page and explicit grant', async ({ context, page }) => {
@@ -859,7 +894,89 @@ test.describe('Restricted healthcare collection', () => {
     await page.getByRole('button', { name: 'Save choice' }).click();
     expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('granted');
     await waitForDenied(page);
+    await expect(page.locator('[data-afa-part="status"]')).toHaveText('Saved; off for this visit');
     expect(publicRequests).toEqual([]);
+  });
+
+  test('a new browser session ends the pause and keeps the saved choice', async ({ browser, context, page }) => {
+    await storeGrant(context);
+    await openHarness(page, { healthcareMode: true, allowed: false, sensitiveContext: true });
+    const hold = (await context.cookies()).find(cookie => cookie.name === 'ask_first_analytics_consent_hold');
+    expect(hold.expires).toBe(-1);
+    const { origins } = await context.storageState();
+    const later = await browser.newContext({ storageState: { cookies: [], origins } });
+    const laterPage = await later.newPage();
+    const requests = await openHarness(laterPage, { healthcareMode: true }, 'https://site.test/allowed/');
+    await laterPage.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+    await later.close();
+  });
+
+  test('the permanent pause from earlier versions is cleared', async ({ context, page }) => {
+    await storeGrant(context);
+    await context.addInitScript(() => localStorage.setItem('ask_first_analytics_consent_hold', '1'));
+    await openHarness(page, { healthcareMode: true }, 'https://site.test/allowed/');
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    expect(await page.evaluate(() => localStorage.getItem('ask_first_analytics_consent_hold'))).toBe(null);
+  });
+
+  test('an unreviewed page stays off without pausing the visit', async ({ context, page }) => {
+    await storeGrant(context);
+    const requests = await openHarness(page, { healthcareMode: true, allowed: false });
+    await waitForDenied(page);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(false);
+    expect((await context.cookies()).map(cookie => cookie.name)).not.toContain('ask_first_analytics_consent_hold');
+    expect(requests).toEqual([]);
+  });
+
+  for (const [name, bodyHtml] of [
+    ['a booking frame', '<iframe src="https://calendly.com/example"></iframe>'],
+    ['an intake form', '<form><textarea name="reason"></textarea></form>'],
+    ['a questionnaire', '<form><input type="radio" name="q1"></form>']
+  ]) {
+    test(`${name} missed by the server check keeps the page off`, async ({ context, page }) => {
+      await storeGrant(context);
+      await page.route('https://calendly.com/**', route => route.fulfill({ status: 200, body: '' }));
+      const requests = await openHarness(page, { healthcareMode: true, bodyHtml }, 'https://site.test/allowed/');
+      await waitForDenied(page);
+      expect(requests).toEqual([]);
+    });
+  }
+
+  test('a page cached beyond its expiry stays off', async ({ context, page }) => {
+    await storeGrant(context);
+    const requests = await openHarness(page, { healthcareMode: true, validUntil: Math.floor(Date.now() / 1000) - 60 }, 'https://site.test/allowed/');
+    await waitForDenied(page);
+    expect(requests).toEqual([]);
+  });
+
+  test('a campaign link does not load Google in healthcare mode', async ({ context, page }) => {
+    await storeGrant(context);
+    const requests = await openHarness(page, { healthcareMode: true }, 'https://site.test/allowed/?utm_source=newsletter');
+    await waitForDenied(page);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(false);
+    expect(requests).toEqual([]);
+  });
+
+  test('Global Privacy Control counts as a no until the visitor chooses otherwise', async ({ context, page }) => {
+    await storeGrant(context);
+    await context.addInitScript(() => Object.defineProperty(navigator, 'globalPrivacyControl', { value: true }));
+    const requests = await openHarness(page, { healthcareMode: true }, 'https://site.test/allowed/');
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('denied');
+    await expect(page.locator('[data-afa-component="prompt"]')).toBeHidden();
+    expect(requests).toEqual([]);
+    await page.getByRole('button', { name: 'Privacy choices' }).click();
+    await page.getByRole('radio', { name: 'On', exact: true }).check();
+    await page.getByRole('button', { name: 'Save choice' }).click();
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+  });
+
+  test('a choice older than a year is asked again', async ({ context, page }) => {
+    await context.addInitScript(value => localStorage.setItem('ask_first_analytics_consent', value),
+      record('granted', 1, new Date(Date.now() - 366 * 86400000).toISOString()));
+    const requests = await openHarness(page, { healthcareMode: true }, 'https://site.test/allowed/');
+    await expect(page.locator('[data-afa-component="prompt"]')).toBeVisible();
+    expect(requests).toEqual([]);
   });
 
   test('suppression API persists a hold and stops all tabs without changing saved grant', async ({ context, page }) => {
@@ -895,7 +1012,7 @@ test.describe('Restricted healthcare collection', () => {
     await page.getByRole('button', { name: 'Save choice' }).click();
     await waitForDenied(page);
     await expect.poll(() => page.evaluate(() => window.AskFirstAnalytics?.getState()).catch(() => null)).toBe('denied');
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ask_first_analytics_consent')).analytics)).toBe('granted');
+    expect(await storedChoice(page)).toBe('granted');
     expect((await context.cookies()).some(cookie => cookie.name === '_ga')).toBe(false);
     await page.reload();
     await waitForDenied(page);
@@ -968,28 +1085,52 @@ test.describe('Restricted healthcare collection', () => {
 
   for (const [name, change] of [
     ['history route', () => history.pushState({}, '', '/appointment/PATIENT-CANARY/')],
-    ['query', () => history.replaceState({}, '', '?patient=PATIENT-CANARY')],
-    ['fragment', () => { location.hash = 'PATIENT-CANARY'; }]
+    ['query', () => history.replaceState({}, '', '?patient=PATIENT-CANARY')]
   ]) {
-    test(`${name} change suppresses the loaded tag and survives reload`, async ({ context, page }) => {
+    test(`${name} change stops the loaded tag on this page only`, async ({ context, page }) => {
       await storeGrant(context);
-      const requests = await openHarness(page, { healthcareMode: true });
+      const requests = await openHarness(page, { healthcareMode: true }, 'https://site.test/allowed/');
       await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
       await page.evaluate(change);
       await waitForDenied(page);
-      await page.reload();
-      expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
+      expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(false);
+      expect(requests.join('\n')).not.toContain('PATIENT-CANARY');
       expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
     });
   }
 
-  test('restored BFCache documents fail closed against stale server approvals', async ({ context, page }) => {
+  test('jumping to a heading on the same page changes nothing', async ({ context, page }) => {
+    await storeGrant(context);
+    const requests = await openHarness(page, { healthcareMode: true }, 'https://site.test/allowed/');
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await page.evaluate(() => { location.hash = 'PATIENT-CANARY'; });
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getEffectiveState())).toBe('granted');
+    expect(requests.join('\n')).not.toContain('PATIENT-CANARY');
+  });
+
+  test('a page restored by the back button notices a pause that began meanwhile', async ({ context, page }) => {
     await storeGrant(context);
     const requests = await openHarness(page, { healthcareMode: true });
     await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
-    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await page.evaluate(() => {
+      document.cookie = 'ask_first_analytics_consent_hold=1; path=/';
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
     await waitForDenied(page);
     expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+  });
+
+  test('a private page in one tab stops another tab without BroadcastChannel', async ({ context, page }) => {
+    await storeGrant(context);
+    await context.addInitScript(() => { delete window.BroadcastChannel; });
+    await openHarness(page, { healthcareMode: true }, 'https://site.test/allowed/');
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    const other = await context.newPage();
+    await openHarness(other, { healthcareMode: true, analyticsAllowed: false, sensitiveContext: true }, 'https://site.test/contact/');
+    await waitForDenied(page);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
+    expect(await other.evaluate(() => localStorage.getItem('ask_first_analytics_consent_hold'))).toBe(null);
   });
 
   test('pageshow rechecks consent version even without a storage event', async ({ context, page }) => {
@@ -1040,6 +1181,6 @@ test.describe('Restricted healthcare collection', () => {
       document.head.appendChild(script);
     });
     await waitForDenied(page);
-    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
+    expect(await page.evaluate(() => window['ga-disable-G-TEST123'])).toBe(true);
   });
 });

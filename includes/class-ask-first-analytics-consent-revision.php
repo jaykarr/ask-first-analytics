@@ -14,7 +14,7 @@ defined('ABSPATH') || exit;
  */
 final class Ask_First_Analytics_Consent_Revision
 {
-    public const CONTRACT_REVISION = 2;
+    public const CONTRACT_REVISION = 3;
     private const HISTORY_LIMIT = 10;
 
     private static string $forced_reason = '';
@@ -55,15 +55,18 @@ final class Ask_First_Analytics_Consent_Revision
         $new['consent_contract_revision'] = self::CONTRACT_REVISION;
         $new['consent_contract_hash'] = self::contract_hash($new);
 
-        if (empty($new['privacy_policy_content_hash'])) {
-            $new['privacy_policy_content_hash'] = self::privacy_policy_content_hash();
-        }
+        $new['privacy_policy_content_hash'] = self::privacy_policy_content_hash();
 
         $has_baseline = ! empty($old['consent_contract_hash']);
         $reasons = $has_baseline ? self::change_reasons($old, $new) : [];
 
         if ([] !== $old && (int) ($old['consent_contract_revision'] ?? 1) !== self::CONTRACT_REVISION) {
             $reasons[] = 'Analytics consent behavior changed';
+        }
+
+        if ($has_baseline && ! empty($old['privacy_policy_content_hash'])
+            && $old['privacy_policy_content_hash'] !== $new['privacy_policy_content_hash']) {
+            $reasons[] = 'Privacy Policy content changed';
         }
 
         if ('' !== self::$forced_reason) {
@@ -130,6 +133,8 @@ final class Ask_First_Analytics_Consent_Revision
         }
 
         if (
+            (string) ($old['banner_title'] ?? '') !== (string) ($new['banner_title'] ?? '') ||
+            (string) ($old['privacy_link_label'] ?? '') !== (string) ($new['privacy_link_label'] ?? '') ||
             (string) ($old['banner_description'] ?? '') !== (string) ($new['banner_description'] ?? '') ||
             (string) ($old['grant_button_label'] ?? '') !== (string) ($new['grant_button_label'] ?? '') ||
             (string) ($old['deny_button_label'] ?? '') !== (string) ($new['deny_button_label'] ?? '')
@@ -143,6 +148,10 @@ final class Ask_First_Analytics_Consent_Revision
 
         if (! empty($old['exclude_logged_in']) && empty($new['exclude_logged_in'])) {
             $reasons[] = 'Logged-in visitors became eligible for analytics';
+        }
+
+        if ('exclude' === ($old['service_pages'] ?? 'allow') && 'exclude' !== ($new['service_pages'] ?? 'allow')) {
+            $reasons[] = 'Service pages became eligible for analytics';
         }
 
         $exclusion_fields = [
@@ -210,18 +219,10 @@ final class Ask_First_Analytics_Consent_Revision
         $new_hash = hash('sha256', (string) $post->post_content);
         $old_hash = (string) ($settings['privacy_policy_content_hash'] ?? '');
 
-        if ('' === $old_hash) {
-            $settings['privacy_policy_content_hash'] = $new_hash;
-            update_option(Ask_First_Analytics_Settings::OPTION_NAME, $settings, false);
-            return;
-        }
-
         if (hash_equals($old_hash, $new_hash)) {
             return;
         }
 
-        $settings['privacy_policy_content_hash'] = $new_hash;
-        self::force_next_update('Privacy Policy content changed');
         update_option(Ask_First_Analytics_Settings::OPTION_NAME, $settings, false);
     }
 
@@ -246,7 +247,7 @@ final class Ask_First_Analytics_Consent_Revision
             add_query_arg(
                 [
                     'page'      => Ask_First_Analytics_Settings::PAGE_SLUG,
-                    'tab'       => 'experience',
+                    'tab'       => 'advanced',
                     'afa_reset' => 'complete',
                 ],
                 admin_url('options-general.php')
@@ -279,10 +280,13 @@ final class Ask_First_Analytics_Consent_Revision
             'healthcare_mode'        => (bool) ($settings['healthcare_mode'] ?? true),
             'measurement_id'        => (string) ($settings['measurement_id'] ?? ''),
             'privacy_policy_url'    => (string) ($settings['privacy_policy_url'] ?? ''),
+            'banner_title'          => (string) ($settings['banner_title'] ?? ''),
+            'privacy_link_label'    => (string) ($settings['privacy_link_label'] ?? ''),
             'banner_description'    => (string) ($settings['banner_description'] ?? ''),
             'grant_button_label'    => (string) ($settings['grant_button_label'] ?? ''),
             'deny_button_label'     => (string) ($settings['deny_button_label'] ?? ''),
             'exclude_logged_in'     => ! empty($settings['exclude_logged_in']),
+            'service_pages'         => (string) ($settings['service_pages'] ?? 'allow'),
             'page_ids'              => array_values((array) ($settings['excluded_page_ids'] ?? [])),
             'path_prefixes'         => array_values((array) ($settings['excluded_path_prefixes'] ?? [])),
             'post_types'            => array_values((array) ($settings['excluded_post_types'] ?? [])),

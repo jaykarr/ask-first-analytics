@@ -1,5 +1,10 @@
 <?php
-/** Site-owned evidence gate. A recorded review is not a compliance certification. */
+/**
+ * Optional evidence record from the developer test.
+ *
+ * It documents a deeper review and never switches collection on or off. A
+ * recorded review is not a compliance certification.
+ */
 declare(strict_types=1);
 defined('ABSPATH') || exit;
 
@@ -34,21 +39,6 @@ final class Ask_First_Analytics_Verification
             && in_array(wp_get_environment_type(), ['local', 'development', 'staging'], true);
     }
 
-    public static function collection_permitted(array $settings): bool
-    {
-        $scan = get_option(Ask_First_Analytics_Diagnostics::OPTION_NAME, []);
-        return (self::qualification_mode() || self::is_current($settings))
-            && 'checked' === Ask_First_Analytics_Diagnostics::scan_status(
-                is_array($scan) ? $scan : [], self::context_hash($settings)
-            )
-            && Ask_First_Analytics_Diagnostics::sources_clear($settings);
-    }
-
-    public static function is_current(array $settings): bool
-    {
-        return 'verified' === self::report($settings)['status'];
-    }
-
     public static function site_origin(): string
     {
         $parts = wp_parse_url(home_url('/'));
@@ -66,7 +56,7 @@ final class Ask_First_Analytics_Verification
             'healthcare_mode', 'measurement_id', 'privacy_policy_url', 'site_name',
             'excluded_page_ids', 'excluded_path_prefixes', 'excluded_post_types',
             'exclude_logged_in', 'sensitive_block_names', 'banner_description',
-            'grant_button_label', 'deny_button_label',
+            'grant_button_label', 'deny_button_label', 'banner_title', 'privacy_link_label', 'service_pages',
         ]));
         $files = array_merge(glob(ASK_FIRST_ANALYTICS_DIR . 'includes/*.php') ?: [], [
             ASK_FIRST_ANALYTICS_DIR . 'ask-first-analytics.php',
@@ -194,9 +184,8 @@ final class Ask_First_Analytics_Verification
                 $field_errors[$field][] = 'Enter a reference to the completed ' . $label . ', without patient information.';
             }
         }
-        $scan = Ask_First_Analytics_Diagnostics::configuration_report($settings);
-        if ('checked' !== ($scan['scan_status'] ?? '') || [] !== ($scan['source_blockers'] ?? [])) {
-            $field_errors['scan'][] = 'Run a complete current initial HTML check in Site checks and resolve any known source conflicts before recording this review.';
+        if (array_intersect(['site_kit_tag', 'site_check_required', 'site_check_problem', 'site_check_overdue'], Ask_First_Analytics_Site_Check::pause_codes($settings))) {
+            $field_errors['scan'][] = 'Run the page check on the Status tab and fix what it reports before recording this review.';
         }
         $field_errors = array_filter($field_errors);
         $errors = [] === $field_errors ? [] : array_merge(...array_values($field_errors));
@@ -259,7 +248,8 @@ final class Ask_First_Analytics_Verification
     {
         foreach (['analyticsAllowed', 'serviceAvailable', 'measurementId', 'healthcareMode',
             'approvedPage', 'sensitiveContext', 'siteBasePath', 'pluginVersion', 'environment',
-            'qualificationMode', 'reviewContextHash', 'storageKey', 'consentVersion', 'wpConsentApiActive'] as $key) {
+            'qualificationMode', 'reviewContextHash', 'storageKey', 'consentVersion', 'wpConsentApiActive',
+            'checkMode', 'validUntil', 'providerHosts', 'pageTitle'] as $key) {
             if (array_key_exists($key, $baseline)) {
                 $candidate[$key] = $baseline[$key];
             }
@@ -383,9 +373,13 @@ final class Ask_First_Analytics_Verification
             'schema' => 'afa-review-record-v1', 'exported_at' => gmdate('c'),
             'plugin_version' => ASK_FIRST_ANALYTICS_VERSION, 'site_origin' => self::site_origin(),
             'settings' => array_diff_key($settings, array_flip(['consent_revision_history'])),
+            'page_scope' => 'exclude' === $settings['service_pages'] ? 'conservative' : 'standard',
             'verification' => self::report($settings),
             'approved_pages' => Ask_First_Analytics_Healthcare::approved_posts(),
+            'site_wide_confirmations' => Ask_First_Analytics_Healthcare::site_confirmations(),
             'diagnostics' => Ask_First_Analytics_Diagnostics::configuration_report($settings),
+            'page_check' => Ask_First_Analytics_Site_Check::last_run(),
+            'browser_check' => Ask_First_Analytics_Owner_Check::record(),
             'limitation' => 'Site-owner evidence record; not independent verification or HIPAA certification.',
         ];
         nocache_headers();
@@ -397,7 +391,7 @@ final class Ask_First_Analytics_Verification
 
     private static function redirect(string $result): void
     {
-        wp_safe_redirect(add_query_arg('afa_review', $result, admin_url('options-general.php?page=ask-first-analytics&tab=verification')));
+        wp_safe_redirect(add_query_arg('afa_review', $result, Ask_First_Analytics_Admin_Page::url('advanced')) . ('failed' === $result ? '#afa-review-errors' : '#afa-evidence'));
         exit;
     }
 }

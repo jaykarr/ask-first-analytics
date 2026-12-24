@@ -1,6 +1,6 @@
 <?php
 /**
- * Streamlined Analytics Privacy administration screen.
+ * Setup and settings screens.
  *
  * @package AskFirstAnalytics
  */
@@ -10,539 +10,747 @@ declare(strict_types=1);
 defined('ABSPATH') || exit;
 
 /**
- * Renders the four administrator workflows.
+ * Four guided steps the first time, then Status, Pages, Appearance and Advanced.
+ * Both views share the same panels.
  */
 final class Ask_First_Analytics_Admin_Page
 {
-    private const TABS = [
-        'overview'    => 'Setup',
-        'content'     => 'Pages',
-        'experience'  => 'Consent prompt',
-        'diagnostics' => 'Site checks',
-        'verification' => 'Site review',
-    ];
+    private const LEGACY_TABS = ['overview' => 'status', 'content' => 'pages', 'experience' => 'appearance',
+        'diagnostics' => 'status', 'verification' => 'advanced'];
+    private const LIST_LIMIT = 100;
 
-    /**
-     * Registers page-specific assets.
-     */
     public static function register_hooks(): void
     {
         add_action('admin_enqueue_scripts', [self::class, 'enqueue_assets']);
     }
 
-    /**
-     * Loads local styles and behavior only on this settings screen.
-     */
+    /** @param array<string, string> $args */
+    public static function url(string $tab, array $args = []): string
+    {
+        return add_query_arg(
+            ['page' => Ask_First_Analytics_Settings::PAGE_SLUG, 'tab' => $tab] + $args,
+            admin_url('options-general.php')
+        );
+    }
+
+    /** @return array<string, string> */
+    private static function tabs(): array
+    {
+        return [
+            'status'     => __('Status', 'ask-first-analytics'),
+            'pages'      => __('Pages', 'ask-first-analytics'),
+            'appearance' => __('Appearance', 'ask-first-analytics'),
+            'advanced'   => __('Advanced', 'ask-first-analytics'),
+        ];
+    }
+
+    /** @return array<string, string> */
+    private static function steps(bool $healthcare): array
+    {
+        return [
+            'connect'    => __('Connect', 'ask-first-analytics'),
+            'appearance' => __('Match your site', 'ask-first-analytics'),
+            'pages'      => $healthcare ? __('Choose pages', 'ask-first-analytics') : __('Keep pages off', 'ask-first-analytics'),
+            'check'      => __('Check and turn on', 'ask-first-analytics'),
+        ];
+    }
+
+    private static function current_tab(array $settings): string
+    {
+        $tab = isset($_GET['tab']) ? sanitize_key(wp_unslash((string) $_GET['tab'])) : '';
+        $tab = self::LEGACY_TABS[$tab] ?? $tab;
+
+        if ('setup' === $tab || isset(self::tabs()[$tab])) {
+            return $tab;
+        }
+
+        return $settings['setup_finished'] ? 'status' : 'setup';
+    }
+
     public static function enqueue_assets(string $hook_suffix): void
     {
         if ('settings_page_' . Ask_First_Analytics_Settings::PAGE_SLUG !== $hook_suffix) {
             return;
         }
 
-        wp_enqueue_style(
-            'ask-first-analytics-admin',
-            ASK_FIRST_ANALYTICS_URL . 'assets/admin.css',
-            [],
-            ASK_FIRST_ANALYTICS_VERSION . '-' . (string) filemtime(ASK_FIRST_ANALYTICS_DIR . 'assets/admin.css')
-        );
-        wp_enqueue_script(
-            'ask-first-analytics-admin',
-            ASK_FIRST_ANALYTICS_URL . 'assets/admin.js',
-            [],
-            ASK_FIRST_ANALYTICS_VERSION . '-' . (string) filemtime(ASK_FIRST_ANALYTICS_DIR . 'assets/admin.js'),
-            true
-        );
-        wp_localize_script('ask-first-analytics-admin', 'afaAdminMessages', [
-            'selected' => __('Selected: %d', 'ask-first-analytics'),
-            'receiptLoaded' => __('Receipt loaded. Save the site review to validate it.', 'ask-first-analytics'),
-            'receiptInvalid' => __('Choose a valid JSON object receipt. The existing text has been kept.', 'ask-first-analytics'),
-            'receiptTooLarge' => __('The receipt must be 64 KiB or smaller. The existing text has been kept.', 'ask-first-analytics'),
-            'receiptUnreadable' => __('The file could not be read. Paste the receipt below instead.', 'ask-first-analytics'),
+        foreach (['css', 'js'] as $type) {
+            $file = 'assets/admin.' . $type;
+            $version = ASK_FIRST_ANALYTICS_VERSION . '-' . (string) filemtime(ASK_FIRST_ANALYTICS_DIR . $file);
+            'css' === $type
+                ? wp_enqueue_style('ask-first-analytics-admin', ASK_FIRST_ANALYTICS_URL . $file, [], $version)
+                : wp_enqueue_script('ask-first-analytics-admin', ASK_FIRST_ANALYTICS_URL . $file, [], $version, true);
+        }
+
+        wp_localize_script('ask-first-analytics-admin', 'afaAdmin', [
+            'ajaxUrl'  => admin_url('admin-ajax.php'),
+            'nonce'    => wp_create_nonce('ask_first_analytics_check'),
+            'messages' => [
+                'selected'          => __('Selected: %d', 'ask-first-analytics'),
+                'checking'          => __('Looking at page %1$d of %2$d…', 'ask-first-analytics'),
+                'checkStarting'     => __('Opening your pages…', 'ask-first-analytics'),
+                'checkDone'         => __('Done. Updating this screen…', 'ask-first-analytics'),
+                'checkDoneStay'     => __('Done. Reload this screen to see the result.', 'ask-first-analytics'),
+                'checkFailed'       => __('The check could not finish. Try again in a minute.', 'ask-first-analytics'),
+                'browserBefore'     => __('1 of 4: opening an included page as a new visitor…', 'ask-first-analytics'),
+                'browserAllow'      => __('2 of 4: choosing Allow…', 'ask-first-analytics'),
+                'browserExcluded'   => __('3 of 4: opening a kept-off page…', 'ask-first-analytics'),
+                'browserWithdraw'   => __('4 of 4: turning analytics off again…', 'ask-first-analytics'),
+                'readable'          => __('Easy to read: the colors have enough contrast.', 'ask-first-analytics'),
+                'unreadable'        => __('Hard to read: text color will be adjusted when you save.', 'ask-first-analytics'),
+                'previewTitle'      => __('Your site with the banner', 'ask-first-analytics'),
+                'previewFailed'     => __('Your site could not be shown here. The banner still works; check it on your site after saving.', 'ask-first-analytics'),
+                'receiptLoaded'     => __('Receipt loaded. Save the record to validate it.', 'ask-first-analytics'),
+                'receiptInvalid'    => __('Choose a valid JSON object receipt. The existing text has been kept.', 'ask-first-analytics'),
+                'receiptTooLarge'   => __('The receipt must be 64 KiB or smaller. The existing text has been kept.', 'ask-first-analytics'),
+                'receiptUnreadable' => __('The file could not be read. Paste the receipt below instead.', 'ask-first-analytics'),
+            ],
         ]);
     }
 
-    /**
-     * Renders the complete screen.
-     */
     public static function render(): void
     {
         if (! current_user_can('manage_options')) {
             wp_die(esc_html__('You do not have permission to manage analytics privacy.', 'ask-first-analytics'));
         }
 
-        $tab = self::current_tab();
         $settings = Ask_First_Analytics_Settings::get_stored_settings();
         $effective = Ask_First_Analytics_Settings::get_effective_settings();
         $report = Ask_First_Analytics_Diagnostics::configuration_report($effective);
-        $report['qualification_mode'] = Ask_First_Analytics_Verification::qualification_mode();
-
+        $tab = self::current_tab($settings);
+        $state = self::collection_state($settings, $report);
         ?>
         <div class="wrap afa-admin">
             <div class="afa-admin__header">
-                <div>
-                    <h1><?php esc_html_e('Ask First Analytics', 'ask-first-analytics'); ?></h1>
-                    <p><?php esc_html_e('Set up analytics, choose eligible pages, and maintain your site review.', 'ask-first-analytics'); ?></p>
-                </div>
-                <?php self::render_mode_badge($report, $settings); ?>
+                <h1><?php echo 'setup' === $tab ? esc_html__('Set up Ask First Analytics', 'ask-first-analytics') : esc_html__('Ask First Analytics', 'ask-first-analytics'); ?></h1>
+                <span class="afa-pill afa-pill--<?php echo esc_attr($state['tone']); ?>"><?php echo esc_html($state['label']); ?></span>
             </div>
+            <hr class="wp-header-end">
+            <?php
+            settings_errors(Ask_First_Analytics_Settings::OPTION_NAME);
+            self::render_feedback();
 
-            <?php settings_errors(Ask_First_Analytics_Settings::OPTION_NAME); ?>
-            <?php self::render_query_notice(); ?>
-            <?php self::render_tabs($tab); ?>
-
-            <div class="afa-admin__body">
-                <?php
-                if ('content' === $tab) {
-                    self::render_content($settings);
-                } elseif ('experience' === $tab) {
-                    self::render_experience($settings, $effective);
-                } elseif ('diagnostics' === $tab) {
-                    self::render_diagnostics($report);
-                } elseif ('verification' === $tab) {
-                    self::render_verification($effective, $report);
-                } else {
-                    self::render_overview($settings, $effective, $report);
-                }
-                ?>
-            </div>
+            if ('setup' === $tab) {
+                self::render_setup($settings, $effective, $report);
+            } else {
+                self::render_tabs($tab, $settings);
+                match ($tab) {
+                    'pages'      => self::render_pages($settings),
+                    'appearance' => self::render_appearance($settings, $effective),
+                    'advanced'   => self::render_advanced($settings, $effective, $report),
+                    default      => self::render_status($settings, $effective, $report, $state),
+                };
+            }
+            ?>
         </div>
         <?php
     }
 
     /**
-     * @param array<string, mixed> $settings
-     * @param array<string, mixed> $effective
-     * @param array<string, mixed> $report
+     * One word for the owner's main question: is it counting visits?
+     *
+     * @return array{label: string, tone: string, description: string}
      */
-    /** The next task comes from current evidence, never a separate wizard flag. */
-    public static function setup_tasks(array $settings, array $report, int $approved_count): array
+    public static function collection_state(array $settings, array $report): array
     {
-        $healthcare = ! empty($settings['healthcare_mode']);
-        $configured = Ask_First_Analytics_Settings::is_valid_measurement_id((string) ($settings['measurement_id'] ?? ''))
-            && '' !== (string) ($settings['privacy_policy_url'] ?? '');
-        $tasks = [
-            ['id' => 'config', 'title' => __('Add analytics details', 'ask-first-analytics'),
-                'description' => __('Connect a GA4 measurement ID and your same-site privacy notice.', 'ask-first-analytics'),
-                'complete' => $configured, 'tab' => 'overview', 'anchor' => 'afa-analytics-details', 'action' => __('Add analytics details', 'ask-first-analytics')],
-        ];
-        if ($healthcare) {
-            $tasks[] = ['id' => 'pages', 'title' => __('Choose public pages', 'ask-first-analytics'),
-                'description' => __('Review the actual pages. Approve public content and keep patient workflows excluded.', 'ask-first-analytics'),
-                'complete' => $approved_count > 0, 'tab' => 'content', 'anchor' => '', 'action' => __('Choose public pages', 'ask-first-analytics')];
-        }
-        $tasks[] = ['id' => 'checks', 'title' => __('Check other tag sources', 'ask-first-analytics'),
-            'description' => $healthcare ? __('Resolve competing tags and run a complete, current initial HTML check.', 'ask-first-analytics')
-                : __('Resolve known competing tags. An initial HTML check can help find them.', 'ask-first-analytics'),
-            'complete' => empty($report['source_blockers']) && (! $healthcare || ($report['scan_status'] ?? '') === 'checked'),
-            'tab' => 'diagnostics', 'anchor' => '', 'action' => __('Run site checks', 'ask-first-analytics')];
-        if ($healthcare) {
-            $tasks[] = ['id' => 'review', 'title' => __('Complete the site review', 'ask-first-analytics'),
-                'description' => __('Review Google settings and site evidence, then import the acceptance receipt.', 'ask-first-analytics'),
-                'complete' => ($report['verification']['status'] ?? '') === 'verified',
-                'tab' => 'verification', 'anchor' => '', 'action' => __('Complete site review', 'ask-first-analytics')];
-        }
-        $tasks[] = ['id' => 'enable', 'title' => __('Turn on analytics', 'ask-first-analytics'),
-            'description' => __('Enable collection after the setup requirements are met. Visitor consent is still required.', 'ask-first-analytics'),
-            'complete' => ! empty($settings['enabled']) && ! empty($report['ready']) && (! $healthcare || $approved_count > 0),
-            'tab' => 'overview', 'anchor' => 'afa-collection', 'action' => __('Turn on analytics', 'ask-first-analytics')];
-        return $tasks;
-    }
-
-    public static function collection_state(array $settings, array $report, int $approved_count): array
-    {
-        $ready = ! empty($report['ready']) && (empty($settings['healthcare_mode']) || $approved_count > 0);
         if (! empty($settings['enabled'])) {
-            if (! $ready) {
-                return ['label' => __('Analytics paused', 'ask-first-analytics'), 'tone' => 'review',
-                    'description' => __('The switch is on, but current requirements block collection. Complete the next task or turn the switch off below.', 'ask-first-analytics')];
+            if (empty($report['ready'])) {
+                return ['label' => __('Paused', 'ask-first-analytics'), 'tone' => 'review',
+                    'description' => __('Analytics is switched on, but nothing is being counted until the items below are fixed. It then resumes by itself.', 'ask-first-analytics')];
             }
-            if (! empty($report['qualification_mode'])) {
-                return ['label' => __('Test collection enabled', 'ask-first-analytics'), 'tone' => 'review',
-                    'description' => __('Only synthetic commissioning is permitted. The production site review is still required.', 'ask-first-analytics')];
-            }
-            return ['label' => __('Analytics enabled', 'ask-first-analytics'), 'tone' => 'good',
-                'description' => __('Eligible pages may collect after visitor consent. This status is not a record of live traffic.', 'ask-first-analytics')];
+            return ['label' => __('On', 'ask-first-analytics'), 'tone' => 'good',
+                'description' => __('Included pages count a visit when the visitor chooses Allow.', 'ask-first-analytics')];
         }
-        return $ready
-            ? ['label' => ! empty($report['qualification_mode']) ? __('Test collection ready', 'ask-first-analytics') : __('Analytics ready', 'ask-first-analytics'), 'tone' => 'neutral', 'description' => ! empty($report['qualification_mode']) ? __('Synthetic test collection can be enabled. A completed production site review is still required.', 'ask-first-analytics') : __('Setup requirements are met. Collection stays off until you enable it.', 'ask-first-analytics')]
-            : ['label' => __('Analytics off', 'ask-first-analytics'), 'tone' => 'neutral', 'description' => __('No analytics loads through this plugin. Work through the setup tasks below.', 'ask-first-analytics')];
+
+        return empty($report['ready'])
+            ? ['label' => __('Off', 'ask-first-analytics'), 'tone' => 'neutral', 'description' => __('This plugin is not loading analytics for anyone.', 'ask-first-analytics')]
+            : ['label' => __('Ready to turn on', 'ask-first-analytics'), 'tone' => 'neutral', 'description' => __('Everything is in place. Nothing is counted until you turn it on.', 'ask-first-analytics')];
     }
 
-    private static function tab_url(string $tab, string $anchor = ''): string
+    /** The first step that still needs work. */
+    public static function next_step(array $report, bool $appearance_saved): string
     {
-        return add_query_arg(['page' => Ask_First_Analytics_Settings::PAGE_SLUG, 'tab' => $tab], admin_url('options-general.php'))
-            . ('' !== $anchor ? '#' . $anchor : '');
+        $blockers = $report['blockers'];
+
+        return match (true) {
+            isset($blockers['measurement_id']) || isset($blockers['privacy_policy']) => 'connect',
+            ! $appearance_saved  => 'appearance',
+            isset($blockers['pages']) => 'pages',
+            default              => 'check',
+        };
     }
 
-    public static function eligible_approved_count(array $settings): int
+    private static function render_setup(array $settings, array $effective, array $report): void
     {
-        $count = 0;
-        foreach (Ask_First_Analytics_Healthcare::approved_posts() as $page) {
-            if ([] === Ask_First_Analytics_Page_Policy::reasons_for_post((int) $page['id'], $settings)) {
-                ++$count;
-            }
-        }
-        return $count;
-    }
+        $healthcare = $settings['healthcare_mode'];
+        $steps = self::steps($healthcare);
+        $order = array_keys($steps);
+        $next = self::next_step($report, [] !== $settings['appearance_tokens'] || 'neutral' === $settings['appearance']);
+        $wanted = isset($_GET['step']) ? sanitize_key(wp_unslash((string) $_GET['step'])) : $next;
+        $step = isset($steps[$wanted]) ? $wanted : $next;
 
-    private static function render_overview(array $settings, array $effective, array $report): void
-    {
-        $approved_count = self::eligible_approved_count($settings);
-        $tasks = self::setup_tasks($effective, $report, $approved_count);
-        $state = self::collection_state($settings, $report, $approved_count);
-        $next = null;
-        foreach ($tasks as $task) {
-            if (! $task['complete']) { $next = $task; break; }
+        // Later steps depend on the first one. The rest can be visited in any order.
+        if (isset($report['blockers']['measurement_id']) || isset($report['blockers']['privacy_policy'])) {
+            $step = 'connect';
         }
         ?>
-        <section class="afa-next-action" aria-labelledby="afa-next-title" data-afa-next-task="<?php echo esc_attr($next['id'] ?? 'complete'); ?>">
-            <div class="afa-next-action__body">
-                <span class="afa-status-pill afa-status-pill--<?php echo esc_attr($state['tone']); ?>"><?php echo esc_html($state['label']); ?></span>
-                <h2 id="afa-next-title"><?php echo esc_html($next ? $next['title'] : __('Setup complete', 'ask-first-analytics')); ?></h2>
-                <p><?php echo esc_html($state['description']); ?></p>
-                <?php if ($next) : ?><p><?php echo esc_html($next['description']); ?></p><?php endif; ?>
-            </div>
-            <?php if ($next) : ?><a class="button button-primary" href="<?php echo esc_url(self::tab_url($next['tab'], $next['anchor'])); ?>"><?php echo esc_html($next['action']); ?></a><?php endif; ?>
-        </section>
-        <?php
-        self::section_start(__('Setup checklist', 'ask-first-analytics'),
-            __('Each task reflects the current configuration and evidence. Changes may make a completed task need attention again.', 'ask-first-analytics'));
-        ?>
-        <ol class="afa-setup-steps">
-            <?php foreach ($tasks as $task) : ?>
-                <?php $current = $next && $next['id'] === $task['id']; ?>
-                <li class="afa-setup-step afa-setup-step--<?php echo $task['complete'] ? 'complete' : ($current ? 'current' : 'pending'); ?>" data-afa-setup-step="<?php echo esc_attr($task['id']); ?>">
-                    <div class="afa-setup-step__body"><strong><?php echo esc_html($task['title']); ?></strong><p><?php echo esc_html($task['description']); ?></p></div>
-                    <span class="afa-setup-step__status"><?php echo $task['complete'] ? esc_html__('Complete', 'ask-first-analytics') : ($current ? esc_html__('Next task', 'ask-first-analytics') : esc_html__('Pending', 'ask-first-analytics')); ?></span>
-                    <a class="afa-setup-step__action" href="<?php echo esc_url(self::tab_url($task['tab'], $task['anchor'])); ?>"><?php echo $task['complete'] ? esc_html__('Review', 'ask-first-analytics') : esc_html($task['action']); ?></a>
+        <ol class="afa-steps">
+            <?php foreach ($order as $index => $id) : ?>
+                <?php $done = $index < array_search($next, $order, true); ?>
+                <li class="afa-steps__item<?php echo $done ? ' is-done' : ''; ?><?php echo $id === $step ? ' is-current' : ''; ?>">
+                    <a href="<?php echo esc_url(self::url('setup', ['step' => $id])); ?>"<?php echo $id === $step ? ' aria-current="step"' : ''; ?>>
+                        <?php echo esc_html(($index + 1) . ' ' . $steps[$id]); ?>
+                        <?php if ($done) : ?><span class="screen-reader-text"><?php esc_html_e('(done)', 'ask-first-analytics'); ?></span><?php endif; ?>
+                    </a>
                 </li>
             <?php endforeach; ?>
         </ol>
-        <p><a href="<?php echo esc_url(self::tab_url('experience')); ?>"><?php esc_html_e('Review the consent prompt before running site tests', 'ask-first-analytics'); ?></a></p>
-        <?php self::section_end(); ?>
-        <?php self::section_start(__('Analytics details', 'ask-first-analytics'), __('Use the GA4 web-stream measurement ID, which begins with G-. Property and stream numeric IDs are recorded later in Site review.', 'ask-first-analytics')); ?>
-        <form id="afa-analytics-details" action="options.php" method="post" class="afa-form">
-            <?php settings_fields(Ask_First_Analytics_Settings::OPTION_GROUP); ?>
-            <input type="hidden" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[_section]" value="overview">
-            <div class="afa-field">
-                <label for="afa-measurement-id"><?php esc_html_e('GA4 measurement ID', 'ask-first-analytics'); ?></label>
-                <input id="afa-measurement-id" class="regular-text code" type="text" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[measurement_id]" value="<?php echo esc_attr((string) $settings['measurement_id']); ?>" placeholder="G-XXXXXXXXXX" autocomplete="off" spellcheck="false" aria-describedby="afa-measurement-help">
-                <p id="afa-measurement-help" class="description"><?php esc_html_e('In Google Analytics: Admin → Data streams → select your web stream → Measurement ID.', 'ask-first-analytics'); ?></p>
-                <?php if (! empty($report['site_kit']['measurement_id'])) : ?><p class="description"><?php echo esc_html(sprintf(__('Site Kit currently reports %s. Confirm it is the intended destination.', 'ask-first-analytics'), $report['site_kit']['measurement_id'])); ?></p><?php endif; ?>
-            </div>
-            <div class="afa-field">
-                <label for="afa-setup-privacy-url"><?php esc_html_e('Privacy Policy URL', 'ask-first-analytics'); ?></label>
-                <input id="afa-setup-privacy-url" class="regular-text code" type="url" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[privacy_policy_url]" value="<?php echo esc_attr((string) $settings['privacy_policy_url']); ?>" placeholder="<?php echo esc_attr((string) get_privacy_policy_url()); ?>" aria-describedby="afa-privacy-help">
-                <p id="afa-privacy-help" class="description"><?php esc_html_e('Leave blank to use the Privacy Policy selected in WordPress. The page must belong to this site.', 'ask-first-analytics'); ?> <a href="<?php echo esc_url(admin_url('options-privacy.php')); ?>"><?php esc_html_e('Open WordPress privacy settings', 'ask-first-analytics'); ?></a></p>
-            </div>
-            <?php submit_button(__('Save analytics details', 'ask-first-analytics')); ?>
-        </form>
-        <?php self::section_end(); ?>
-        <?php self::section_start(__('Collection control', 'ask-first-analytics'), $state['description']); ?>
-        <form id="afa-collection" action="options.php" method="post" class="afa-form">
-            <?php settings_fields(Ask_First_Analytics_Settings::OPTION_GROUP); ?>
-            <input type="hidden" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[_section]" value="overview">
-            <input type="hidden" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[enabled]" value="0">
-            <div class="afa-field afa-field--switch"><label>
-                <input type="checkbox" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[enabled]" value="1" <?php checked(! empty($settings['enabled'])); ?> <?php disabled((! $report['ready'] || (! empty($settings['healthcare_mode']) && $approved_count === 0)) && empty($settings['enabled'])); ?> aria-describedby="afa-collection-help">
-                <span><strong><?php echo ! empty($report['qualification_mode']) ? esc_html__('Enable synthetic test collection', 'ask-first-analytics') : esc_html__('Enable consent-controlled analytics', 'ask-first-analytics'); ?></strong></span>
-            </label></div>
-            <p id="afa-collection-help" class="description"><?php esc_html_e('The switch never overrides page restrictions or visitor consent. You can always turn it off, including while collection is paused.', 'ask-first-analytics'); ?></p>
-            <?php if (! empty($report['blockers'])) : ?><details><summary><?php esc_html_e('Requirements still blocking collection', 'ask-first-analytics'); ?></summary><ul class="ul-disc"><?php foreach ($report['blockers'] as $blocker) : ?><li><?php echo esc_html($blocker); ?></li><?php endforeach; ?></ul></details><?php endif; ?>
-            <?php submit_button(__('Save collection setting', 'ask-first-analytics')); ?>
-        </form>
-        <?php self::section_end(); ?>
-        <?php self::section_start(__('Protection profile', 'ask-first-analytics'), ! empty($settings['healthcare_mode']) ? __('Healthcare safeguards are on. Unreviewed pages and patient workflows stay off.', 'ask-first-analytics') : __('General-site mode is selected. Healthcare approval and evidence gates are not applied.', 'ask-first-analytics'), true); ?>
-        <form action="options.php" method="post" class="afa-form" data-afa-confirm="<?php esc_attr_e('Change the protection profile? This renews visitor choices and requires a fresh review. General-site mode removes healthcare safeguards.', 'ask-first-analytics'); ?>">
-            <?php settings_fields(Ask_First_Analytics_Settings::OPTION_GROUP); ?>
-            <input type="hidden" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[healthcare_mode]" value="0">
-            <div class="afa-field afa-field--switch"><label><input type="checkbox" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[healthcare_mode]" value="1" <?php checked(! empty($settings['healthcare_mode'])); ?>><span><strong><?php esc_html_e('Use restricted healthcare mode', 'ask-first-analytics'); ?></strong></span></label></div>
-            <p><?php esc_html_e('Turning this off removes the healthcare review gates. It is not a way to approve healthcare use. Consent is not HIPAA authorization, and Google Analytics must never receive PHI.', 'ask-first-analytics'); ?></p>
-            <?php submit_button(__('Save protection profile', 'ask-first-analytics'), 'secondary'); ?>
-        </form>
-        <?php self::section_end(true);
+        <?php
+        match ($step) {
+            'appearance' => self::render_appearance($settings, $effective, true),
+            'pages'      => self::render_pages($settings, true),
+            'check'      => self::render_check($settings, $report),
+            default      => self::render_connect($settings, $report, true),
+        };
     }
 
-    /** @param array<string, mixed> $settings */
-    private static function render_content(array $settings): void
+    private static function render_status(array $settings, array $effective, array $report, array $state): void
     {
-        $request = [
-            'paged'            => isset($_GET['paged']) ? absint($_GET['paged']) : 1,
-            's'                => isset($_GET['s']) ? sanitize_text_field(wp_unslash((string) $_GET['s'])) : '',
-            'inventory_view'   => isset($_GET['inventory_view']) ? sanitize_key(wp_unslash((string) $_GET['inventory_view'])) : 'all',
-            'post_type_filter' => isset($_GET['post_type_filter']) ? sanitize_key(wp_unslash((string) $_GET['post_type_filter'])) : '',
-        ];
-        if ('excluded' === $request['inventory_view']) {
-            $request['inventory_view'] = 'blocked';
-        } elseif ('allowed' === $request['inventory_view']) {
-            $request['inventory_view'] = ! empty($settings['healthcare_mode']) ? 'approved' : 'all';
-        }
-        $inventory = Ask_First_Analytics_Content_Inventory::query($request);
+        $needs = array_diff_key($report['blockers'], ['browser_check_required' => 1, 'site_check_required' => 1, 'site_check_problem' => 1, 'site_check_overdue' => 1]);
+        self::panel_start($state['label'], $state['description']);
 
-        self::section_start(
-            __('Choose pages for analytics', 'ask-first-analytics'),
-            __('Open each candidate page before deciding. Patient forms, accounts and appointment workflows stay excluded. Approving a public page does not turn analytics on.', 'ask-first-analytics')
-        );
+        if ([] !== $needs) {
+            echo '<ul class="ul-disc">';
+            foreach ($needs as $need) {
+                echo '<li>' . esc_html($need) . '</li>';
+            }
+            echo '</ul>';
+        }
+        if ($settings['healthcare_mode']) {
+            $reviewed = count(Ask_First_Analytics_Healthcare::reviewed_ids());
+            $waiting = $reviewed - (int) $report['approved_count'];
+            echo '<p>' . esc_html(sprintf(
+                /* translators: %d: Number of pages. */
+                _n('%d page is included.', '%d pages are included.', (int) $report['approved_count'], 'ask-first-analytics'), (int) $report['approved_count']));
+            if ($waiting > 0) {
+                echo ' ' . esc_html(sprintf(
+                    /* translators: %d: Number of pages. */
+                    _n('%d page changed and needs another look.', '%d pages changed and need another look.', $waiting, 'ask-first-analytics'), $waiting));
+            }
+            echo ' <a href="' . esc_url(self::url('pages')) . '">' . esc_html__('Manage pages', 'ask-first-analytics') . '</a></p>';
+        }
+        self::panel_end();
+        self::render_check($settings, $report);
+        self::render_connect($settings, $report);
+    }
+
+    private static function render_connect(array $settings, array $report, bool $setup = false): void
+    {
+        $site_kit_id = (string) $report['site_kit']['measurement_id'];
+        $policy = (string) get_privacy_policy_url();
+        self::panel_start(__('Connect Google Analytics', 'ask-first-analytics'));
+        self::form_start($setup ? self::url('setup', ['step' => 'appearance']) : '');
         ?>
-        <div class="afa-page-summary"><p><?php echo esc_html(sprintf(__('%d pages shown in this view. Unreviewed and changed pages stay off in healthcare mode.', 'ask-first-analytics'), count($inventory['items']))); ?></p>
-            <p class="description"><?php esc_html_e('Review again means the page changed after approval. Excluded means a page rule or sensitive-content restriction takes precedence.', 'ask-first-analytics'); ?></p>
+        <div class="afa-field">
+            <label for="afa-measurement-id"><?php esc_html_e('Measurement ID', 'ask-first-analytics'); ?></label>
+            <input id="afa-measurement-id" class="regular-text code" type="text" name="<?php echo esc_attr(self::name('measurement_id')); ?>" value="<?php echo esc_attr((string) $settings['measurement_id']); ?>" placeholder="G-XXXXXXXXXX" autocomplete="off" spellcheck="false" required aria-describedby="afa-measurement-help">
+            <p id="afa-measurement-help" class="description">
+                <?php esc_html_e('In Google Analytics, open Admin → Data streams → your web stream. It starts with G-.', 'ask-first-analytics'); ?>
+                <?php
+                if ('' !== $site_kit_id && $site_kit_id !== $settings['measurement_id']) {
+                    /* translators: %s: Measurement ID. */
+                    echo esc_html(sprintf(__('Site Kit uses %s.', 'ask-first-analytics'), $site_kit_id));
+                }
+                ?>
+            </p>
+        </div>
+        <div class="afa-field">
+            <label for="afa-privacy-url"><?php esc_html_e('Privacy policy', 'ask-first-analytics'); ?></label>
+            <input id="afa-privacy-url" class="regular-text code" type="url" name="<?php echo esc_attr(self::name('privacy_policy_url')); ?>" value="<?php echo esc_attr((string) $settings['privacy_policy_url']); ?>" placeholder="<?php echo esc_attr($policy); ?>" <?php echo '' === $policy ? 'required' : ''; ?> aria-describedby="afa-privacy-help">
+            <p id="afa-privacy-help" class="description">
+                <?php echo '' === $policy
+                    ? esc_html__('Enter the address of the privacy policy on this site.', 'ask-first-analytics')
+                    : esc_html__('Leave blank to use the page chosen in WordPress.', 'ask-first-analytics'); ?>
+                <a href="<?php echo esc_url(admin_url('options-privacy.php?tab=policyguide')); ?>"><?php esc_html_e('See suggested wording for your policy', 'ask-first-analytics'); ?></a>
+            </p>
+        </div>
+        <details class="afa-details" <?php echo $setup ? 'open' : ''; ?>>
+            <summary><?php esc_html_e('Settings to change in Google Analytics', 'ask-first-analytics'); ?></summary>
+            <p class="description"><?php esc_html_e('This plugin cannot see or change these. Tick them off for your own record; they do not switch anything on or off here.', 'ask-first-analytics'); ?></p>
+            <input type="hidden" name="<?php echo esc_attr(self::name('google_checklist')); ?>[]" value="">
+            <?php foreach (Ask_First_Analytics_Settings::google_checklist() as $key => $label) : ?>
+                <p><label><input type="checkbox" name="<?php echo esc_attr(self::name('google_checklist')); ?>[]" value="<?php echo esc_attr($key); ?>" <?php checked(in_array($key, $settings['google_checklist'], true)); ?>> <?php echo esc_html($label); ?></label></p>
+            <?php endforeach; ?>
+        </details>
+        <?php if ($setup) : ?>
+            <p class="description"><?php echo $settings['healthcare_mode']
+                ? esc_html__('Healthcare protections are on: only pages you include can count visits, Google sees neutral page names, and contact, intake and portal pages stay off.', 'ask-first-analytics')
+                : esc_html__('Healthcare protections are off for this site. Turn them on in Advanced if you offer health services.', 'ask-first-analytics'); ?></p>
+        <?php endif; ?>
+        <?php
+        submit_button($setup ? __('Save and continue', 'ask-first-analytics') : __('Save', 'ask-first-analytics'));
+        self::form_end();
+        self::panel_end();
+    }
+
+    private static function render_check(array $settings, array $report): void
+    {
+        $healthcare = $settings['healthcare_mode'];
+        $status = $report['site_status'];
+        $run = Ask_First_Analytics_Site_Check::last_run();
+        $current = $report['site_status_current'] && '' !== $status['result'];
+        [$tone, $summary] = match (true) {
+            ! $current                       => ['neutral', __('Not checked yet.', 'ask-first-analytics')],
+            'clear' === $status['result']    => (int) $status['pending_since'] > 0
+                ? ['review', __('Something on your site changed. A new check is due.', 'ask-first-analytics')]
+                : ['good', __('No other tracking code was found on the checked pages.', 'ask-first-analytics')],
+            default                          => ['review', __('Something needs attention.', 'ask-first-analytics')],
+        };
+        self::panel_start(__('Page check', 'ask-first-analytics'), __('Loads your public pages the way a visitor would and looks for forms, portals and other tracking code. It runs again by itself every day and after changes.', 'ask-first-analytics'));
+        ?>
+        <p><span class="afa-pill afa-pill--<?php echo esc_attr($tone); ?>"><?php echo esc_html($summary); ?></span>
+            <?php if ($current) : ?><span class="description"><?php echo esc_html(self::ago((int) $status['checked_at'])); ?></span><?php endif; ?></p>
+        <?php if ($current && [] !== $status['problems']) : ?>
+            <ul class="ul-disc"><?php foreach ($status['problems'] as $problem) : ?><li><?php echo esc_html($problem); ?></li><?php endforeach; ?></ul>
+            <?php if ([] !== $report['candidate_plugins']) : ?><p class="description"><?php
+                /* translators: %s: Plugin names. */
+                echo esc_html(sprintf(__('Active plugins that can add tracking code: %s.', 'ask-first-analytics'), implode(', ', $report['candidate_plugins']))); ?></p><?php endif; ?>
+        <?php endif; ?>
+        <?php self::render_check_button(self::needs_automatic_check($report)); ?>
+        <?php if ([] !== $run) : ?>
+            <details class="afa-details">
+                <summary><?php
+                    /* translators: %d: Number of pages. */
+                    echo esc_html(sprintf(__('What was checked (%d pages)', 'ask-first-analytics'), count($run['pages']))); ?></summary>
+                <?php $hosts = Ask_First_Analytics_Site_Check::third_party_hosts(); ?>
+                <p><?php esc_html_e('Other companies whose files your pages load:', 'ask-first-analytics'); ?>
+                    <?php echo [] === $hosts ? esc_html__('none found.', 'ask-first-analytics') : '<code>' . implode('</code> <code>', array_map('esc_html', $hosts)) . '</code>'; ?></p>
+                <ul class="afa-checked-pages">
+                    <?php foreach ($run['pages'] as $page) : ?>
+                        <li><a href="<?php echo esc_url($page['url']); ?>"><?php echo esc_html((string) (wp_parse_url($page['url'], PHP_URL_PATH) ?: '/')); ?></a>
+                            <?php echo esc_html(self::page_result($page)); ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            </details>
+        <?php endif; ?>
+        <?php
+        self::panel_end();
+        self::render_browser_check($settings, $report);
+        self::render_switch($settings, $report);
+    }
+
+    private static function page_result(array $page): string
+    {
+        return match ($page['status']) {
+            'missing' => __('No page here.', 'ask-first-analytics'),
+            'checked' => [] === $page['trackers'] ? __('Checked.', 'ask-first-analytics')
+                : implode(', ', array_map([Ask_First_Analytics_Signals::class, 'tracker_label'], $page['trackers'])),
+            /* translators: %s: Error text or status code. */
+            default   => sprintf(__('Could not be opened (%s).', 'ask-first-analytics'), $page['message'] ?: $page['http_code']),
+        };
+    }
+
+    /** Runs without a click when there is no usable result, but never in a loop. */
+    private static function needs_automatic_check(array $report): bool
+    {
+        $status = $report['site_status'];
+        $recent = (int) (Ask_First_Analytics_Site_Check::last_run()['finished_at'] ?? 0) > time() - 300;
+
+        return ! isset($report['blockers']['measurement_id'])
+            && ('' === $status['result'] || ! $report['site_status_current'] || (int) $status['pending_since'] > 0) && ! $recent;
+    }
+
+    private static function render_check_button(bool $automatic, bool $reload = true): void
+    {
+        ?>
+        <div class="afa-check" data-afa-page-check data-afa-automatic="<?php echo $automatic ? '1' : '0'; ?>" data-afa-reload="<?php echo $reload ? '1' : '0'; ?>">
+            <button type="button" class="button" data-afa-start="1" disabled><?php esc_html_e('Check my pages now', 'ask-first-analytics'); ?></button>
+            <span data-afa-progress role="status"></span>
+            <noscript><?php esc_html_e('Turn on JavaScript to run checks from this screen.', 'ask-first-analytics'); ?></noscript>
         </div>
         <?php
-        self::render_inventory_filters($request);
+    }
+
+    private static function render_browser_check(array $settings, array $report): void
+    {
+        $record = Ask_First_Analytics_Owner_Check::record();
+        $passed = Ask_First_Analytics_Owner_Check::passed($settings);
+        $current = $passed || ($record['context'] ?? '') === Ask_First_Analytics_Site_Check::context(Ask_First_Analytics_Settings::get_effective_settings());
+        $ready = array_intersect_key($report['blockers'], array_flip(['measurement_id', 'privacy_policy', 'pages', 'site_check_required', 'site_check_problem', 'site_check_overdue', 'site_kit_tag'])) === [];
+        $passed = $current && ! empty($record['passed']);
+        self::panel_start(__('Browser check', 'ask-first-analytics'), __('Opens your site here as a new visitor, makes each choice and lists the tracking services your browser contacts. It sends one or two test visits to your Google Analytics.', 'ask-first-analytics'));
         ?>
-        <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post" data-afa-inventory-form>
+        <?php if ($current && [] !== $record) : ?>
+            <p><span class="afa-pill afa-pill--<?php echo $passed ? 'good' : 'review'; ?>"><?php echo $passed ? esc_html__('Passed', 'ask-first-analytics') : esc_html__('Did not pass', 'ask-first-analytics'); ?></span>
+                <span class="description"><?php echo esc_html(self::ago((int) $record['checked_at'])); ?></span></p>
+            <ul class="afa-results">
+                <?php foreach ((array) $record['results'] as $result) : ?>
+                    <li class="afa-results__<?php echo esc_attr($result['status']); ?>"><span class="screen-reader-text"><?php echo esc_html(match ($result['status']) {
+                        'pass' => __('Passed:', 'ask-first-analytics'), 'fail' => __('Problem:', 'ask-first-analytics'), default => __('Note:', 'ask-first-analytics'),
+                    }); ?></span> <?php echo esc_html($result['message']); ?></li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+        <div class="afa-check" data-afa-browser-check>
+            <button type="button" class="button" data-afa-start="<?php echo $ready ? '1' : '0'; ?>" disabled><?php echo $current && [] !== $record ? esc_html__('Run it again', 'ask-first-analytics') : esc_html__('Run the browser check', 'ask-first-analytics'); ?></button>
+            <span data-afa-progress role="status"><?php echo $ready ? '' : esc_html__('Available once the page check is clear.', 'ask-first-analytics'); ?></span>
+            <div data-afa-frame></div>
+        </div>
+        <p class="description"><?php esc_html_e('What it cannot tell you: it covers only the pages and browser used here, does not read everything inside a request, and says nothing about your legal obligations. The developer test in Advanced goes further.', 'ask-first-analytics'); ?></p>
+        <?php
+        self::panel_end();
+    }
+
+    private static function render_switch(array $settings, array $report): void
+    {
+        $on = $settings['enabled'];
+        self::panel_start($on ? __('Turn analytics off', 'ask-first-analytics') : __('Turn analytics on', 'ask-first-analytics'));
+        self::form_start(self::url('status'));
+        ?>
+        <input type="hidden" name="<?php echo esc_attr(self::name('enabled')); ?>" value="<?php echo $on ? '0' : '1'; ?>">
+        <?php if ($on) : ?>
+            <p><?php esc_html_e('Stops counting for everyone. Your pages, wording and checks are kept.', 'ask-first-analytics'); ?></p>
+        <?php elseif ([] !== $report['blockers']) : ?>
+            <p><?php esc_html_e('Still needed:', 'ask-first-analytics'); ?></p>
+            <ul class="ul-disc"><?php foreach ($report['blockers'] as $blocker) : ?><li><?php echo esc_html($blocker); ?></li><?php endforeach; ?></ul>
+        <?php else : ?>
+            <p><?php esc_html_e('Visitors will see your banner. Nothing is counted unless they choose Allow.', 'ask-first-analytics'); ?></p>
+        <?php endif; ?>
+        <p><button type="submit" class="button <?php echo $on ? '' : 'button-primary'; ?>" <?php disabled(! $on && [] !== $report['blockers']); ?>><?php echo $on ? esc_html__('Turn off', 'ask-first-analytics') : esc_html__('Turn on', 'ask-first-analytics'); ?></button></p>
+        <?php
+        self::form_end();
+        self::panel_end();
+    }
+
+    private static function render_pages(array $settings, bool $setup = false): void
+    {
+        $healthcare = $settings['healthcare_mode'];
+        $report = Ask_First_Analytics_Diagnostics::configuration_report();
+        $request = [
+            's'    => isset($_GET['s']) ? sanitize_text_field(wp_unslash((string) $_GET['s'])) : '',
+            'type' => isset($_GET['content_type']) ? sanitize_key(wp_unslash((string) $_GET['content_type'])) : '',
+        ];
+        $first_run = $healthcare && [] === Ask_First_Analytics_Site_Check::last_run() && '' === $report['site_status']['result'];
+        self::panel_start(
+            $healthcare ? __('Which pages can count visits?', 'ask-first-analytics') : __('Which pages should stay off?', 'ask-first-analytics'),
+            $healthcare ? __('Nothing is counted until you include a page. Open each one before you include it.', 'ask-first-analytics')
+                : __('Every public page can count visits after a visitor allows it. Keep off anything private.', 'ask-first-analytics')
+        );
+
+        if ($healthcare) {
+            self::render_check_button(self::needs_automatic_check($report), $first_run);
+        }
+        if ($first_run) {
+            self::panel_end();
+            return;
+        }
+
+        if ($healthcare) {
+            self::render_scope_switch($settings, $setup);
+        }
+
+        $list = Ask_First_Analytics_Content_Inventory::query($request);
+        self::render_site_wide($list['site_wide'], $setup);
+        ?>
+        <form method="get" action="<?php echo esc_url(admin_url('options-general.php')); ?>" class="afa-filters">
+            <input type="hidden" name="page" value="<?php echo esc_attr(Ask_First_Analytics_Settings::PAGE_SLUG); ?>">
+            <input type="hidden" name="tab" value="<?php echo $setup ? 'setup' : 'pages'; ?>">
+            <?php if ($setup) : ?><input type="hidden" name="step" value="pages"><?php endif; ?>
+            <label><span class="screen-reader-text"><?php esc_html_e('Search pages', 'ask-first-analytics'); ?></span>
+                <input type="search" name="s" value="<?php echo esc_attr($request['s']); ?>" placeholder="<?php echo $healthcare ? esc_attr__('Title or “Public page 12”', 'ask-first-analytics') : esc_attr__('Search pages', 'ask-first-analytics'); ?>"></label>
+            <label><span class="screen-reader-text"><?php esc_html_e('Content type', 'ask-first-analytics'); ?></span>
+                <select name="content_type">
+                    <option value=""><?php esc_html_e('Pages, posts and everything else', 'ask-first-analytics'); ?></option>
+                    <?php foreach (Ask_First_Analytics_Content_Inventory::public_post_types() as $type) : ?>
+                        <option value="<?php echo esc_attr($type); ?>" <?php selected($type, $request['type']); ?>><?php echo esc_html(get_post_type_object($type)->labels->name ?? $type); ?></option>
+                    <?php endforeach; ?>
+                </select></label>
+            <button type="submit" class="button"><?php esc_html_e('Filter', 'ask-first-analytics'); ?></button>
+        </form>
+        <?php
+        $include = ['approve' => __('Include the pages I reviewed', 'ask-first-analytics')];
+        $groups = $healthcare ? [
+            'changed'  => [__('Changed since you included them', 'ask-first-analytics'), __('These stopped counting visits. Look again, then include them.', 'ask-first-analytics'), $include + ['revoke' => __('Leave off', 'ask-first-analytics')]],
+            'ready'    => [__('Ready for you to review', 'ask-first-analytics'), __('No forms, booking links or portals were found.', 'ask-first-analytics'), $include + ['exclude' => __('Keep off', 'ask-first-analytics')]],
+            'look'     => [__('Worth a closer look', 'ask-first-analytics'), __('Usually fine, but check the reason first. Including a page records that you looked at what is listed.', 'ask-first-analytics'), $include + ['exclude' => __('Keep off', 'ask-first-analytics')]],
+            'included' => [__('Included', 'ask-first-analytics'), __('Google never sees the real title or address, only the neutral name shown here.', 'ask-first-analytics'), ['revoke' => __('Stop including', 'ask-first-analytics')]],
+            'off'      => [__('Kept off', 'ask-first-analytics'), __('These never count visits, and visiting a form, intake or portal page keeps analytics off until the visitor closes their browser.', 'ask-first-analytics'), ['include' => __('Undo my “keep off”', 'ask-first-analytics')]],
+        ] : [
+            'included' => [__('Can count visits', 'ask-first-analytics'), '', ['exclude' => __('Keep off', 'ask-first-analytics')]],
+            'off'      => [__('Kept off', 'ask-first-analytics'), '', ['include' => __('Undo my “keep off”', 'ask-first-analytics')]],
+        ];
+
+        foreach ($groups as $id => [$title, $help, $actions]) {
+            if ([] !== $list['groups'][$id]) {
+                if ('exclude' === $settings['service_pages'] && $healthcare) {
+                    $actions += 'off' === $id ? ['not_service' => __('This is not about a service', 'ask-first-analytics')] : ['service' => __('This is about a service', 'ask-first-analytics')];
+                }
+                self::render_page_group($id, $title, $help, $actions, $list['groups'][$id], $setup);
+            }
+        }
+        if ([] === array_filter($list['groups'])) {
+            echo '<p>' . esc_html__('No published pages match.', 'ask-first-analytics') . '</p>';
+        }
+        if ($list['capped']) {
+            echo '<p class="description">' . esc_html__('Only the first 500 pages are listed. Search to find others.', 'ask-first-analytics') . '</p>';
+        }
+        if ($setup) {
+            $can_continue = ! isset($report['blockers']['pages']);
+            echo '<p class="afa-continue">';
+            echo $can_continue
+                ? '<a class="button button-primary" href="' . esc_url(self::url('setup', ['step' => 'check'])) . '">' . esc_html__('Continue', 'ask-first-analytics') . '</a>'
+                : esc_html__('Include at least one page to continue.', 'ask-first-analytics');
+            echo '</p>';
+        }
+        self::panel_end();
+
+    }
+
+    /** @param array<int, array{code: string, detail: string}> $findings */
+    private static function render_site_wide(array $findings, bool $setup): void
+    {
+        $confirm = array_filter($findings, static fn (array $finding): bool => Ask_First_Analytics_Signals::CONFIRM === Ask_First_Analytics_Signals::tier($finding['code']));
+        $block = array_diff_key($findings, $confirm);
+
+        if ([] !== $block) {
+            echo '<div class="afa-callout afa-callout--review"><p><strong>' . esc_html__('Something on every page keeps them all off:', 'ask-first-analytics') . '</strong></p><ul class="ul-disc">';
+            foreach ($block as $finding) {
+                echo '<li>' . esc_html(Ask_First_Analytics_Signals::label($finding)) . '</li>';
+            }
+            echo '</ul><p>' . esc_html__('It is probably in your header, footer or a pop-up. Move it to its own page, then check your pages again.', 'ask-first-analytics') . '</p></div>';
+        }
+        if ([] === $confirm) {
+            return;
+        }
+        ?>
+        <form class="afa-callout" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+            <input type="hidden" name="action" value="ask_first_analytics_confirm_site_wide">
+            <?php if ($setup) : ?><input type="hidden" name="return_to" value="setup"><?php endif; ?>
+            <?php wp_nonce_field('ask_first_analytics_confirm_site_wide'); ?>
+            <p><strong><?php esc_html_e('Found on every page, probably in your header or footer:', 'ask-first-analytics'); ?></strong></p>
+            <ul class="ul-disc">
+                <?php foreach ($confirm as $finding) : ?>
+                    <li><?php echo esc_html(Ask_First_Analytics_Signals::label($finding)); ?>
+                        <input type="hidden" name="findings[]" value="<?php echo esc_attr(Ask_First_Analytics_Signals::signature($finding)); ?>"></li>
+                <?php endforeach; ?>
+            </ul>
+            <p><?php esc_html_e('That is fine if visitors do not type health details there. What they type or click is not sent to Google by this plugin.', 'ask-first-analytics'); ?></p>
+            <button type="submit" class="button"><?php esc_html_e('I looked: this is fine on every page', 'ask-first-analytics'); ?></button>
+        </form>
+        <?php
+    }
+
+    /**
+     * @param array<string, string> $actions
+     * @param array<int, array<string, mixed>> $items
+     */
+    private static function render_page_group(string $id, string $title, string $help, array $actions, array $items, bool $setup): void
+    {
+        $shown = array_slice($items, 0, self::LIST_LIMIT);
+        ?>
+        <form class="afa-group" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post" data-afa-inventory-form data-afa-group="<?php echo esc_attr($id); ?>">
             <input type="hidden" name="action" value="ask_first_analytics_bulk_content">
+            <?php if ($setup) : ?><input type="hidden" name="return_to" value="setup"><?php endif; ?>
             <?php wp_nonce_field('ask_first_analytics_bulk_content'); ?>
-            <div class="afa-bulk-actions">
-                <label class="afa-select-shown"><input type="checkbox" data-afa-select-all aria-label="<?php esc_attr_e('Select all content on this page', 'ask-first-analytics'); ?>"> <?php esc_html_e('Select shown pages', 'ask-first-analytics'); ?></label>
-                <label for="afa-bulk-operation" class="screen-reader-text"><?php esc_html_e('Bulk action', 'ask-first-analytics'); ?></label>
-                <select id="afa-bulk-operation" name="bulk_operation">
-                    <option value=""><?php esc_html_e('Choose an action', 'ask-first-analytics'); ?></option>
-                    <option value="exclude"><?php esc_html_e('Exclude from analytics', 'ask-first-analytics'); ?></option>
-                    <option value="include"><?php esc_html_e('Remove direct exclusion', 'ask-first-analytics'); ?></option>
-                    <option value="approve"><?php esc_html_e('Approve reviewed public page', 'ask-first-analytics'); ?></option>
-                    <option value="revoke"><?php esc_html_e('Revoke public-page approval', 'ask-first-analytics'); ?></option>
-                    <optgroup label="<?php esc_attr_e('Suggestion notes (not page approval)', 'ask-first-analytics'); ?>">
-                        <option value="reviewed"><?php esc_html_e('Dismiss suggestion', 'ask-first-analytics'); ?></option>
-                        <option value="reconsider"><?php esc_html_e('Reconsider suggestion', 'ask-first-analytics'); ?></option>
-                    </optgroup>
-                </select>
-                <button type="submit" class="button" data-afa-bulk-submit><?php esc_html_e('Apply to selected pages', 'ask-first-analytics'); ?></button>
-                <span data-afa-selection-status aria-live="polite" aria-atomic="true"><?php esc_html_e('Selected: 0', 'ask-first-analytics'); ?></span>
-            </div>
-            <div class="afa-table-scroll">
-                <table class="wp-list-table widefat fixed striped table-view-list afa-inventory">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="manage-column check-column"><span class="screen-reader-text"><?php esc_html_e('Selection', 'ask-first-analytics'); ?></span></th>
-                            <th scope="col"><?php esc_html_e('Content', 'ask-first-analytics'); ?></th>
-                            <th scope="col"><?php esc_html_e('Type / ID', 'ask-first-analytics'); ?></th>
-                            <th scope="col"><?php esc_html_e('Page decision', 'ask-first-analytics'); ?></th>
-                            <th scope="col"><?php esc_html_e('Why / next action', 'ask-first-analytics'); ?></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if ([] === $inventory['items']) : ?>
-                            <tr><td colspan="5"><?php esc_html_e('No pages match these filters. Try All pages or clear the search.', 'ask-first-analytics'); ?> <a href="<?php echo esc_url(self::tab_url('content')); ?>"><?php esc_html_e('Show all pages', 'ask-first-analytics'); ?></a></td></tr>
-                        <?php else : ?>
-                            <?php foreach ($inventory['items'] as $item) : ?>
-                                <?php self::render_inventory_row($item); ?>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
+            <h3><?php echo esc_html($title . ' (' . count($items) . ')'); ?></h3>
+            <?php if ('' !== $help) : ?><p class="description"><?php echo esc_html($help); ?></p><?php endif; ?>
+            <ul class="afa-list">
+                <?php foreach ($shown as $item) : ?>
+                    <?php $selectable = 'off' !== $id || $item['owner_excluded'] || $item['service_page']; ?>
+                    <li class="afa-list__row">
+                        <label class="afa-list__title">
+                            <?php if ($selectable) : ?><input type="checkbox" name="content_ids[]" value="<?php echo esc_attr((string) $item['id']); ?>" data-afa-row-checkbox><?php endif; ?>
+                            <span><?php echo esc_html($item['title']); ?></span>
+                        </label>
+                        <span class="afa-list__why"><?php echo esc_html('' !== $item['reported_as']
+                            /* translators: %s: Neutral page name. */
+                            ? sprintf(__('“%s” in Google Analytics.', 'ask-first-analytics'), $item['reported_as']) . ' ' . implode(' ', $item['reasons'])
+                            : implode(' ', $item['reasons'])); ?></span>
+                        <a class="afa-list__open" href="<?php echo esc_url($item['url']); ?>" target="_blank" rel="noopener"><?php esc_html_e('Open page', 'ask-first-analytics'); ?><span class="screen-reader-text"> <?php echo esc_html($item['title']); ?></span></a>
+                        <?php if ([] !== $item['seen']) : ?><input type="hidden" name="seen[<?php echo esc_attr((string) $item['id']); ?>]" value="<?php echo esc_attr(implode(' ', $item['seen'])); ?>"><?php endif; ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+            <?php if (count($items) > count($shown)) : ?><p class="description"><?php
+                /* translators: %d: Number of pages. */
+                echo esc_html(sprintf(__('And %d more. Search to find them.', 'ask-first-analytics'), count($items) - count($shown))); ?></p><?php endif; ?>
+            <div class="afa-actions">
+                <label class="afa-select-all"><input type="checkbox" data-afa-select-all> <?php esc_html_e('Select all', 'ask-first-analytics'); ?></label>
+                <?php foreach ($actions as $operation => $label) : ?>
+                    <button type="submit" name="bulk_operation" value="<?php echo esc_attr($operation); ?>" class="button<?php echo 'approve' === $operation ? ' button-primary' : ''; ?>" data-afa-bulk-submit><?php echo esc_html($label); ?></button>
+                <?php endforeach; ?>
+                <span data-afa-selection-status role="status"></span>
+                <?php if ('included' === $id && '' !== $items[0]['reported_as']) : ?>
+                    <a class="afa-list__open" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=ask_first_analytics_page_key'), 'ask_first_analytics_page_key')); ?>"><?php esc_html_e('Download names, titles and addresses (CSV)', 'ask-first-analytics'); ?></a>
+                <?php endif; ?>
             </div>
         </form>
         <?php
-        if (! empty($inventory['capped'])) {
-            printf(
-                '<div class="notice notice-warning inline"><p>%s</p></div>',
-                esc_html__('Showing the first 500 matched items. Use the search field to narrow results.', 'ask-first-analytics')
-            );
-        }
-        ?>
-        <?php self::render_inventory_pagination($inventory, $request); ?>
-        <?php self::section_end(); ?>
+    }
 
+    /** The owner's choice between every reviewed page and general pages only. */
+    private static function render_scope_switch(array $settings, bool $setup): void
+    {
+        $name = self::name('service_pages');
+        self::form_start($setup ? self::url('setup', ['step' => 'pages']) : self::url('pages'), 'data-afa-autosave');
+        ?>
+        <div class="afa-scope">
+        <input type="hidden" name="<?php echo esc_attr($name); ?>" value="allow">
+        <label class="afa-switch">
+            <input type="checkbox" role="switch" name="<?php echo esc_attr($name); ?>" value="exclude" aria-describedby="afa-scope-help" <?php checked('exclude', $settings['service_pages']); ?>>
+            <span><?php esc_html_e('Leave out service and condition pages', 'ask-first-analytics'); ?></span>
+        </label>
+        <p class="description" id="afa-scope-help"><?php esc_html_e('Off (standard): any public page you review can count visits, under a neutral name. On (conservative): pages about the care you provide, such as “Trauma therapy”, stay off, and only general pages such as your home page, about page and blog can count. Google tells healthcare organizations covered by HIPAA not to use its tags on pages about health care services.', 'ask-first-analytics'); ?></p>
+        <button type="submit" class="button" data-afa-autosave-button><?php esc_html_e('Save', 'ask-first-analytics'); ?></button>
+        </div>
         <?php
-        self::section_start(
-            __('Advanced exclusion rules', 'ask-first-analytics'),
-            __('For developers and sites with custom routes or embedded content. Page approvals cannot override these exclusions.', 'ask-first-analytics'),
-            true
-        );
+        self::form_end();
+    }
+
+    private static function render_appearance(array $settings, array $effective, bool $setup = false): void
+    {
+        $tokens = $settings['appearance_tokens'];
+        $defaults = Ask_First_Analytics_Plugin::wording(array_fill_keys(['banner_title', 'banner_description', 'privacy_link_label', 'grant_button_label', 'deny_button_label'], '') + $effective);
+        $variant = in_array($settings['prompt_variant'], ['card', 'corner'], true) ? 'card-right' : $settings['prompt_variant'];
+        self::panel_start(__('Make the banner look like yours', 'ask-first-analytics'));
         ?>
-        <form action="options.php" method="post" class="afa-form">
-            <?php settings_fields(Ask_First_Analytics_Settings::OPTION_GROUP); ?>
-            <input type="hidden" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[_section]" value="content">
-
-            <div class="afa-field">
-                <label for="afa-excluded-page-ids"><?php esc_html_e('Direct content IDs', 'ask-first-analytics'); ?></label>
-                <textarea id="afa-excluded-page-ids" class="large-text code" rows="3" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[excluded_page_ids]"><?php echo esc_textarea(implode("\n", array_map('strval', $settings['excluded_page_ids']))); ?></textarea>
-                <p class="description"><?php esc_html_e('Usually managed with the inventory table. This field supports migration and manual recovery.', 'ask-first-analytics'); ?></p>
-            </div>
-
-            <div class="afa-field">
-                <label for="afa-excluded-paths"><?php esc_html_e('Excluded path prefixes', 'ask-first-analytics'); ?></label>
-                <textarea id="afa-excluded-paths" class="large-text code" rows="4" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[excluded_path_prefixes]"><?php echo esc_textarea(implode("\n", $settings['excluded_path_prefixes'])); ?></textarea>
-                <p class="description"><?php esc_html_e('One path per line. /apply matches /apply and its descendants, but not /application.', 'ask-first-analytics'); ?></p>
-            </div>
-
-            <fieldset class="afa-field">
-                <legend><?php esc_html_e('Excluded content types', 'ask-first-analytics'); ?></legend>
-                <input type="hidden" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[excluded_post_types][]" value="">
-                <div class="afa-check-grid">
-                    <?php foreach (get_post_types(['public' => true, 'show_ui' => true], 'objects') as $post_type) : ?>
-                        <?php if ('attachment' === $post_type->name) { continue; } ?>
-                        <label>
-                            <input type="checkbox" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[excluded_post_types][]" value="<?php echo esc_attr($post_type->name); ?>" <?php checked(in_array($post_type->name, $settings['excluded_post_types'], true)); ?>>
-                            <?php echo esc_html($post_type->labels->name); ?>
-                        </label>
+        <div class="afa-appearance">
+            <div>
+                <?php self::form_start($setup ? self::url('setup', ['step' => 'pages']) : '', 'data-afa-appearance'); ?>
+                <?php
+                self::choices('appearance', __('Style', 'ask-first-analytics'), $settings['appearance'], [
+                    'match'   => __('Match my site', 'ask-first-analytics'),
+                    'neutral' => __('Neutral', 'ask-first-analytics'),
+                    'custom'  => __('Custom', 'ask-first-analytics'),
+                ]);
+                ?>
+                <div class="afa-field" data-afa-colors hidden>
+                    <?php foreach (['surface' => __('Panel', 'ask-first-analytics'), 'text' => __('Text', 'ask-first-analytics'), 'primary-bg' => __('Buttons', 'ask-first-analytics')] as $token => $label) : ?>
+                        <label class="afa-color"><input type="color" data-afa-color="<?php echo esc_attr($token); ?>"> <?php echo esc_html($label); ?></label>
                     <?php endforeach; ?>
                 </div>
-            </fieldset>
-
-            <div class="afa-field">
-                <label for="afa-sensitive-blocks"><?php esc_html_e('Sensitive block names', 'ask-first-analytics'); ?></label>
-                <textarea id="afa-sensitive-blocks" class="large-text code" rows="4" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[sensitive_block_names]"><?php echo esc_textarea(implode("\n", $settings['sensitive_block_names'])); ?></textarea>
-                <p class="description"><?php esc_html_e('One namespace/block name per line, such as acf/site-form.', 'ask-first-analytics'); ?></p>
-            </div>
-
-            <div class="afa-field afa-field--switch">
-                <input type="hidden" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[exclude_logged_in]" value="0">
-                <label>
-                    <input type="checkbox" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[exclude_logged_in]" value="1" <?php checked(! empty($settings['exclude_logged_in'])); ?>>
-                    <span><strong><?php esc_html_e('Disable analytics for logged-in users', 'ask-first-analytics'); ?></strong></span>
-                </label>
-                <p class="description"><?php esc_html_e('Logged-in users are always excluded in restricted healthcare mode, regardless of this general-site setting.', 'ask-first-analytics'); ?></p>
-            </div>
-
-            <?php submit_button(__('Save exclusion rules', 'ask-first-analytics')); ?>
-        </form>
-        <?php self::section_end(true); ?>
-        <?php
-    }
-
-    /**
-     * @param array<string, mixed> $settings
-     * @param array<string, mixed> $effective
-     */
-    private static function render_experience(array $settings, array $effective): void
-    {
-        self::section_start(
-            __('Consent prompt', 'ask-first-analytics'),
-            __('Review visitor wording before site testing. The text preview updates as you edit; your theme supplies the final appearance.', 'ask-first-analytics')
-        );
-        ?>
-        <div class="afa-experience-grid">
-            <form action="options.php" method="post" class="afa-form" data-afa-prompt-form>
-                <?php settings_fields(Ask_First_Analytics_Settings::OPTION_GROUP); ?>
-                <input type="hidden" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[_section]" value="experience">
-
-                <div class="afa-field">
-                    <label for="afa-site-name"><?php esc_html_e('Site name', 'ask-first-analytics'); ?></label>
-                    <input id="afa-site-name" class="regular-text" type="text" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[site_name]" value="<?php echo esc_attr((string) $settings['site_name']); ?>" placeholder="<?php echo esc_attr((string) get_bloginfo('name')); ?>">
-                    <p class="description"><?php esc_html_e('Leave empty to use the WordPress site title dynamically.', 'ask-first-analytics'); ?></p>
-                </div>
-
-                <div class="afa-field">
-                    <p><?php esc_html_e('Privacy Policy is configured in Setup.', 'ask-first-analytics'); ?> <a href="<?php echo esc_url(self::tab_url('overview', 'afa-analytics-details')); ?>"><?php esc_html_e('Edit analytics details', 'ask-first-analytics'); ?></a></p>
-                </div>
-
-                <div class="afa-field">
-                    <label for="afa-banner-description"><?php esc_html_e('Prompt description (optional)', 'ask-first-analytics'); ?></label>
-                    <textarea id="afa-banner-description" class="large-text" rows="4" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[banner_description]"><?php echo esc_textarea((string) $settings['banner_description']); ?></textarea>
-                    <p class="description"><?php esc_html_e('Leave blank for the default. Identify Google Analytics clearly and explain that analytics is optional.', 'ask-first-analytics'); ?></p>
-                </div>
-
-                <div class="afa-field">
-                    <label for="afa-grant-button-label"><?php esc_html_e('Accept button text', 'ask-first-analytics'); ?></label>
-                    <input id="afa-grant-button-label" class="regular-text" type="text" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[grant_button_label]" value="<?php echo esc_attr((string) $settings['grant_button_label']); ?>" placeholder="<?php esc_attr_e('Allow analytics', 'ask-first-analytics'); ?>">
-                    <p class="description"><?php esc_html_e('Custom text for allowing analytics. Leave empty for the default "Allow analytics".', 'ask-first-analytics'); ?></p>
-                </div>
-
-                <div class="afa-field">
-                    <label for="afa-deny-button-label"><?php esc_html_e('Decline button text', 'ask-first-analytics'); ?></label>
-                    <input id="afa-deny-button-label" class="regular-text" type="text" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[deny_button_label]" value="<?php echo esc_attr((string) $settings['deny_button_label']); ?>" placeholder="<?php esc_attr_e('Continue without analytics', 'ask-first-analytics'); ?>">
-                    <p class="description"><?php esc_html_e('Custom text for continuing without analytics. Leave empty for the default "Continue without analytics".', 'ask-first-analytics'); ?></p>
-                </div>
-
-                <div class="afa-field">
-                    <label for="afa-prompt-variant"><?php esc_html_e('Initial prompt layout', 'ask-first-analytics'); ?></label>
-                    <select id="afa-prompt-variant" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[prompt_variant]">
-                        <option value="banner" <?php selected('banner', $settings['prompt_variant']); ?>><?php esc_html_e('Bottom banner (full width)', 'ask-first-analytics'); ?></option>
-                        <option value="card-right" <?php selected(in_array($settings['prompt_variant'], ['card-right', 'corner', 'card'], true)); ?>><?php esc_html_e('Card — Bottom right', 'ask-first-analytics'); ?></option>
-                        <option value="card-center" <?php selected('card-center', $settings['prompt_variant']); ?>><?php esc_html_e('Card — Bottom center', 'ask-first-analytics'); ?></option>
-                        <option value="card-left" <?php selected('card-left', $settings['prompt_variant']); ?>><?php esc_html_e('Card — Bottom left', 'ask-first-analytics'); ?></option>
-                    </select>
-                    <p class="description"><?php esc_html_e('The full width banner reserves page space while visible. Card layouts float above the page content without changing the layout.', 'ask-first-analytics'); ?></p>
-                </div>
-
-                <div class="afa-field">
-                    <label for="afa-fallback-position"><?php esc_html_e('Fallback control position', 'ask-first-analytics'); ?></label>
-                    <select id="afa-fallback-position" name="<?php echo esc_attr(Ask_First_Analytics_Settings::OPTION_NAME); ?>[fallback_position]">
-                        <option value="bottom-right" <?php selected('bottom-right', $settings['fallback_position']); ?>><?php esc_html_e('Bottom right', 'ask-first-analytics'); ?></option>
-                        <option value="bottom-left" <?php selected('bottom-left', $settings['fallback_position']); ?>><?php esc_html_e('Bottom left', 'ask-first-analytics'); ?></option>
-                    </select>
-                    <p class="description"><?php esc_html_e('Used only when the theme has not placed the Privacy Choices block, shortcode, or render API.', 'ask-first-analytics'); ?></p>
-                </div>
-
-                <p class="description"><?php esc_html_e('Saving changed wording renews visitor choices and may require a fresh site review.', 'ask-first-analytics'); ?></p>
-                <?php submit_button(__('Save consent prompt', 'ask-first-analytics')); ?>
-            </form>
-
-            <div class="afa-preview" role="region" aria-label="<?php esc_attr_e('Consent prompt text preview', 'ask-first-analytics'); ?>" data-afa-prompt-preview data-afa-default-description="<?php echo esc_attr(__('%s uses optional Google Analytics to understand general website use and improve the site. Analytics is not required to use the site.', 'ask-first-analytics')); ?>" data-afa-default-site-name="<?php echo esc_attr((string) get_bloginfo('name')); ?>">
-                <span class="afa-preview__eyebrow"><?php esc_html_e('Text preview', 'ask-first-analytics'); ?></span>
-                <h3><?php esc_html_e('Your privacy choices', 'ask-first-analytics'); ?></h3>
-                <p data-afa-preview-description>
+                <p data-afa-contrast role="status"></p>
+                <?php foreach (['surface', 'text', 'link', 'primary-bg', 'primary-text', 'font-body', 'font-heading', 'radius'] as $token) : ?>
+                    <input type="hidden" data-afa-token="<?php echo esc_attr($token); ?>" name="<?php echo esc_attr(self::name('appearance_tokens')); ?>[<?php echo esc_attr($token); ?>]" value="<?php echo esc_attr($tokens[$token] ?? ''); ?>">
+                <?php endforeach; ?>
+                <?php
+                self::choices('prompt_variant', __('Layout', 'ask-first-analytics'), $variant, [
+                    'banner'      => __('Banner', 'ask-first-analytics'),
+                    'card-left'   => __('Left', 'ask-first-analytics'),
+                    'card-center' => __('Center', 'ask-first-analytics'),
+                    'card-right'  => __('Right', 'ask-first-analytics'),
+                ]);
+                self::choices('fallback_position', __('“Privacy choices” control', 'ask-first-analytics'), $settings['fallback_position'], [
+                    'bottom-right' => __('Floating, right', 'ask-first-analytics'),
+                    'bottom-left'  => __('Floating, left', 'ask-first-analytics'),
+                    'footer'       => __('Below my footer', 'ask-first-analytics'),
+                ]);
+                ?>
+                <p class="description"><?php esc_html_e('To put it inside your own footer or menu, add the “Analytics privacy choices” block or the [ask_first_analytics_privacy_choices] shortcode there. It then replaces this one.', 'ask-first-analytics'); ?></p>
+                <details class="afa-details">
+                    <summary><?php esc_html_e('Edit wording', 'ask-first-analytics'); ?></summary>
+                    <p class="description"><?php esc_html_e('Leave a field blank for the standard wording. Say that Google Analytics is used, what it receives and that it is optional. Do not call it anonymous. Changing the wording asks every visitor again.', 'ask-first-analytics'); ?></p>
                     <?php
-                    $description = (string) $settings['banner_description'];
-                    if ('' === $description) {
-                        $description = sprintf(
-                            /* translators: %s: Effective site name. */
-                            __('%s uses optional Google Analytics to understand general website use and improve the site. Analytics is not required to use the site.', 'ask-first-analytics'),
-                            (string) $effective['site_name']
-                        );
-                    }
-                    echo esc_html($description);
-                    ?>
-                </p>
-                <div class="afa-preview__actions">
-                    <?php
-                    $grant_label = '' !== (string) $settings['grant_button_label']
-                        ? (string) $settings['grant_button_label']
-                        : __('Allow analytics', 'ask-first-analytics');
-                    $deny_label  = '' !== (string) $settings['deny_button_label']
-                        ? (string) $settings['deny_button_label']
-                        : __('Continue without analytics', 'ask-first-analytics');
-                    ?>
-                    <span data-afa-preview-deny><?php echo esc_html($deny_label); ?></span>
-                    <span data-afa-preview-grant><?php echo esc_html($grant_label); ?></span>
+                    foreach ([
+                        'banner_title'       => [__('Heading', 'ask-first-analytics'), 'title'],
+                        'banner_description' => [__('Message', 'ask-first-analytics'), 'description'],
+                        'privacy_link_label' => [__('Privacy policy link', 'ask-first-analytics'), 'link'],
+                        'deny_button_label'  => [__('“No” button', 'ask-first-analytics'), 'deny'],
+                        'grant_button_label' => [__('“Yes” button', 'ask-first-analytics'), 'grant'],
+                    ] as $field => [$label, $part]) :
+                        ?>
+                        <div class="afa-field">
+                            <label for="afa-<?php echo esc_attr($field); ?>"><?php echo esc_html($label); ?></label>
+                            <?php if ('description' === $part) : ?>
+                                <textarea id="afa-<?php echo esc_attr($field); ?>" class="large-text" rows="5" name="<?php echo esc_attr(self::name($field)); ?>" placeholder="<?php echo esc_attr($defaults[$part]); ?>" data-afa-text="<?php echo esc_attr($part); ?>"><?php echo esc_textarea((string) $settings[$field]); ?></textarea>
+                            <?php else : ?>
+                                <input id="afa-<?php echo esc_attr($field); ?>" class="regular-text" type="text" name="<?php echo esc_attr(self::name($field)); ?>" value="<?php echo esc_attr((string) $settings[$field]); ?>" placeholder="<?php echo esc_attr($defaults[$part]); ?>" data-afa-text="<?php echo esc_attr($part); ?>">
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                </details>
+                <?php submit_button($setup ? __('Save and continue', 'ask-first-analytics') : __('Save', 'ask-first-analytics')); ?>
+                <?php self::form_end(); ?>
+            </div>
+            <div class="afa-preview" data-afa-preview data-afa-preview-url="<?php echo esc_url(Ask_First_Analytics_Appearance::preview_url()); ?>">
+                <div class="afa-preview__sizes" role="group" aria-label="<?php esc_attr_e('Preview size', 'ask-first-analytics'); ?>">
+                    <button type="button" class="button" data-afa-size="desktop" aria-pressed="true"><?php esc_html_e('Desktop', 'ask-first-analytics'); ?></button>
+                    <button type="button" class="button" data-afa-size="phone" aria-pressed="false"><?php esc_html_e('Phone', 'ask-first-analytics'); ?></button>
                 </div>
-                <?php if ('' !== (string) $effective['privacy_policy_url']) : ?>
-                    <a href="<?php echo esc_url((string) $effective['privacy_policy_url']); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Learn about website privacy', 'ask-first-analytics'); ?></a>
-                <?php endif; ?>
-                <p class="description"><?php esc_html_e('Check the appearance and persistent privacy control on your actual website before completing site review.', 'ask-first-analytics'); ?></p>
+                <div class="afa-preview__stage" data-afa-stage></div>
             </div>
         </div>
-        <?php self::section_end(); ?>
-
         <?php
-        self::section_start(
-            __('Visitor-choice history', 'ask-first-analytics'),
-            __('Choices renew automatically after relevant changes. A manual reset is rarely needed.', 'ask-first-analytics'), true
-        );
-        ?>
-        <dl class="afa-definition-list">
-            <div><dt><?php esc_html_e('Current generation', 'ask-first-analytics'); ?></dt><dd><?php echo esc_html((string) $settings['consent_version']); ?></dd></div>
-            <div><dt><?php esc_html_e('Current since', 'ask-first-analytics'); ?></dt><dd><?php echo esc_html(self::format_date((string) $settings['consent_revision_updated_at'])); ?></dd></div>
-            <div><dt><?php esc_html_e('Last reason', 'ask-first-analytics'); ?></dt><dd><?php echo esc_html((string) ($settings['consent_revision_reason'] ?: __('Initial consent contract', 'ask-first-analytics'))); ?></dd></div>
-        </dl>
-        <p class="description"><?php esc_html_e('Measurement destination, visitor wording, Privacy Policy, analytics behavior, and less-protective exclusions can renew choices. Styling and more-protective exclusions do not.', 'ask-first-analytics'); ?></p>
-
-        <details class="afa-advanced-action">
-            <summary><?php esc_html_e('Advanced: ask every visitor again', 'ask-first-analytics'); ?></summary>
-            <p><?php esc_html_e('Use only for a material policy change the plugin could not observe.', 'ask-first-analytics'); ?></p>
-            <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post" data-afa-confirm="<?php esc_attr_e('Renew all saved analytics choices? Visitors will be asked again.', 'ask-first-analytics'); ?>">
-                <input type="hidden" name="action" value="ask_first_analytics_reset_consent">
-                <?php wp_nonce_field('ask_first_analytics_reset_consent'); ?>
-                <button type="submit" class="button"><?php esc_html_e('Ask all visitors again', 'ask-first-analytics'); ?></button>
-            </form>
-        </details>
-        <?php self::section_end(true); ?>
-        <?php
+        self::panel_end();
     }
 
-    /**
-     * @param array<string, mixed> $report
-     */
+    private static function render_advanced(array $settings, array $effective, array $report): void
+    {
+        self::panel_start(__('Rules that keep content off', 'ask-first-analytics'), __('These apply before anything you include under Pages.', 'ask-first-analytics'));
+        self::form_start();
+        ?>
+        <div class="afa-field">
+            <label for="afa-excluded-paths"><?php esc_html_e('Addresses', 'ask-first-analytics'); ?></label>
+            <textarea id="afa-excluded-paths" class="large-text code" rows="4" name="<?php echo esc_attr(self::name('excluded_path_prefixes')); ?>"><?php echo esc_textarea(implode("\n", $settings['excluded_path_prefixes'])); ?></textarea>
+            <p class="description"><?php esc_html_e('One per line. /apply covers /apply, /Apply and everything under them, but not /application.', 'ask-first-analytics'); ?></p>
+        </div>
+        <fieldset class="afa-field">
+            <legend><?php esc_html_e('Content types', 'ask-first-analytics'); ?></legend>
+            <input type="hidden" name="<?php echo esc_attr(self::name('excluded_post_types')); ?>[]" value="">
+            <?php foreach (Ask_First_Analytics_Content_Inventory::public_post_types() as $type) : ?>
+                <label class="afa-inline"><input type="checkbox" name="<?php echo esc_attr(self::name('excluded_post_types')); ?>[]" value="<?php echo esc_attr($type); ?>" <?php checked(in_array($type, $settings['excluded_post_types'], true)); ?>> <?php echo esc_html(get_post_type_object($type)->labels->name ?? $type); ?></label>
+            <?php endforeach; ?>
+        </fieldset>
+        <div class="afa-field">
+            <label for="afa-sensitive-blocks"><?php esc_html_e('Blocks', 'ask-first-analytics'); ?></label>
+            <textarea id="afa-sensitive-blocks" class="large-text code" rows="2" name="<?php echo esc_attr(self::name('sensitive_block_names')); ?>"><?php echo esc_textarea(implode("\n", $settings['sensitive_block_names'])); ?></textarea>
+            <p class="description"><?php esc_html_e('One block name per line, such as acf/site-form. Any page containing it stays off.', 'ask-first-analytics'); ?></p>
+        </div>
+        <div class="afa-field">
+            <label for="afa-excluded-ids"><?php esc_html_e('Page IDs', 'ask-first-analytics'); ?></label>
+            <textarea id="afa-excluded-ids" class="large-text code" rows="2" name="<?php echo esc_attr(self::name('excluded_page_ids')); ?>"><?php echo esc_textarea(implode("\n", $settings['excluded_page_ids'])); ?></textarea>
+            <p class="description"><?php esc_html_e('Filled in when you choose “Keep off” under Pages.', 'ask-first-analytics'); ?></p>
+        </div>
+        <?php if (! $settings['healthcare_mode']) : ?>
+            <p><input type="hidden" name="<?php echo esc_attr(self::name('exclude_logged_in')); ?>" value="0">
+                <label><input type="checkbox" name="<?php echo esc_attr(self::name('exclude_logged_in')); ?>" value="1" <?php checked($settings['exclude_logged_in']); ?>> <?php esc_html_e('Do not count logged-in users', 'ask-first-analytics'); ?></label></p>
+        <?php endif; ?>
+        <?php
+        submit_button(__('Save rules', 'ask-first-analytics'));
+        self::form_end();
+        self::panel_end();
+
+        self::panel_start(__('Healthcare protections', 'ask-first-analytics'), __('Page review, neutral page names, automatic checks and the pause after private pages.', 'ask-first-analytics'));
+        self::form_start('', 'data-afa-confirm="' . esc_attr__('Change healthcare protections? Every visitor is asked again. Without them, all public pages report their real titles and addresses to Google.', 'ask-first-analytics') . '"');
+        ?>
+        <input type="hidden" name="<?php echo esc_attr(self::name('healthcare_mode')); ?>" value="0">
+        <p><label><input type="checkbox" name="<?php echo esc_attr(self::name('healthcare_mode')); ?>" value="1" <?php checked($settings['healthcare_mode']); ?>> <?php esc_html_e('This site offers health or therapy services', 'ask-first-analytics'); ?></label></p>
+        <p class="description"><?php esc_html_e('A visitor’s Allow is not a HIPAA authorization, and Google Analytics must never receive patient information.', 'ask-first-analytics'); ?></p>
+        <?php
+        submit_button(__('Save', 'ask-first-analytics'), 'secondary');
+        self::form_end();
+        self::panel_end();
+
+        self::panel_start(__('Ask visitors again', 'ask-first-analytics'), __('Happens by itself after 12 months, and when your wording, privacy policy or Google Analytics ID changes.', 'ask-first-analytics'));
+        ?>
+        <p><?php
+            /* translators: 1: Date, 2: Reason. */
+            echo esc_html(sprintf(__('Last time: %1$s. Reason: %2$s.', 'ask-first-analytics'), self::format_date($settings['consent_revision_updated_at']), $settings['consent_revision_reason'] ?: __('first setup', 'ask-first-analytics'))); ?></p>
+        <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post" data-afa-confirm="<?php esc_attr_e('Ask every visitor again?', 'ask-first-analytics'); ?>">
+            <input type="hidden" name="action" value="ask_first_analytics_reset_consent">
+            <?php wp_nonce_field('ask_first_analytics_reset_consent'); ?>
+            <button type="submit" class="button"><?php esc_html_e('Ask everyone again now', 'ask-first-analytics'); ?></button>
+        </form>
+        <?php
+        self::panel_end();
+        self::render_evidence($effective, $report);
+    }
+
     private static function evidence_label(string $status): string
     {
         return match ($status) {
             'verified' => __('Current', 'ask-first-analytics'),
-            'checked' => __('Current HTML check', 'ask-first-analytics'),
             'stale' => __('Needs renewal', 'ask-first-analytics'),
             'partial' => __('Incomplete', 'ask-first-analytics'),
-            'failed' => __('Needs attention', 'ask-first-analytics'),
             default => __('Not recorded', 'ask-first-analytics'),
         };
     }
@@ -570,7 +778,7 @@ final class Ask_First_Analytics_Admin_Page
         }
     }
 
-    private static function render_verification(array $settings, array $report): void
+    private static function render_evidence(array $settings, array $report): void
     {
         $verification = Ask_First_Analytics_Verification::report($settings);
         $record = (array) $verification['record'];
@@ -581,38 +789,36 @@ final class Ask_First_Analytics_Admin_Page
         $input = $feedback['input'] ?? array_merge($record, ['checks' => [], 'network_receipt' => isset($record['network_receipt']) ? (string) wp_json_encode($record['network_receipt'], JSON_PRETTY_PRINT) : '']);
         $field_errors = (array) ($feedback['field_errors'] ?? []);
         $errors = (array) ($feedback['errors'] ?? []);
-        self::section_start(__('Complete your site review', 'ask-first-analytics'),
-            __('Record the evidence your site reviewer has checked. This plugin does not independently inspect Google settings or certify HIPAA compliance.', 'ask-first-analytics'));
+        $open = [] !== $errors || isset($_GET['afa_review']);
+        $page_check_open = array_intersect_key($report['blockers'], array_flip(['site_kit_tag', 'site_check_required', 'site_check_problem', 'site_check_overdue']));
+        self::panel_start(__('Developer test record (optional)', 'ask-first-analytics'), __('For organizations that want a deeper, documented review. It never switches analytics on or off, and it does not certify HIPAA compliance.', 'ask-first-analytics'), 'afa-evidence');
         ?>
-        <div class="afa-page-summary">
-            <p><strong><?php esc_html_e('Review status:', 'ask-first-analytics'); ?></strong> <?php echo esc_html(self::evidence_label((string) $verification['status'])); ?></p>
-            <?php if (! empty($record['recorded_at'])) : ?><p><?php echo esc_html(sprintf(__('Last recorded %s. Relevant changes or evidence older than 30 days require renewal.', 'ask-first-analytics'), self::format_date((string) $record['recorded_at']))); ?></p><?php endif; ?>
-            <p><?php esc_html_e('Before recording: approve public pages, resolve site checks, run the synthetic-site tests, and review the actual disclosures and Google settings.', 'ask-first-analytics'); ?> <a href="<?php echo esc_url(ASK_FIRST_ANALYTICS_URL . 'docs/healthcare-site-verification.md'); ?>"><?php esc_html_e('Open the verification protocol', 'ask-first-analytics'); ?></a></p>
-        </div>
-        <?php if (($report['scan_status'] ?? '') !== 'checked' || ! empty($report['source_blockers'])) : ?>
-            <div class="notice notice-warning inline"><p><?php esc_html_e('Site checks need attention before this review can be saved.', 'ask-first-analytics'); ?> <a href="<?php echo esc_url(self::tab_url('diagnostics')); ?>"><?php esc_html_e('Resolve site checks', 'ask-first-analytics'); ?></a></p></div>
-        <?php endif; ?>
+        <details class="afa-details" <?php echo $open ? 'open' : ''; ?>>
+        <summary><?php
+            /* translators: %s: Status of the record. */
+            echo esc_html(sprintf(__('Record: %s', 'ask-first-analytics'), self::evidence_label((string) $verification['status']))); ?></summary>
+        <p><?php esc_html_e('A developer runs the real-Google tests on an isolated copy of this site with made-up data and gives you acceptance-receipt.json.', 'ask-first-analytics'); ?>
+            <a href="<?php echo esc_url(ASK_FIRST_ANALYTICS_URL . 'docs/healthcare-site-verification.md'); ?>"><?php esc_html_e('Developer instructions', 'ask-first-analytics'); ?></a></p>
+        <?php if (! empty($record['recorded_at'])) : ?><p><?php
+            /* translators: %s: Date. */
+            echo esc_html(sprintf(__('Last recorded %s.', 'ask-first-analytics'), self::format_date((string) $record['recorded_at']))); ?></p><?php endif; ?>
+        <?php if (Ask_First_Analytics_Verification::qualification_mode()) : ?><p><strong><?php esc_html_e('Test mode is active on this non-production site: the browser check is not required.', 'ask-first-analytics'); ?></strong></p><?php endif; ?>
+        <?php if ([] !== $page_check_open) : ?><p><?php esc_html_e('The page check must be clear before a record can be saved.', 'ask-first-analytics'); ?> <a href="<?php echo esc_url(self::url('status')); ?>"><?php esc_html_e('Go to Status', 'ask-first-analytics'); ?></a></p><?php endif; ?>
         <?php if ($errors) : ?>
             <div id="afa-review-errors" class="notice notice-error inline" role="alert" tabindex="-1">
-                <h3><?php echo ($feedback['action'] ?? '') === 'clear' ? esc_html__('Review could not be invalidated', 'ask-first-analytics') : esc_html__('Review was not saved', 'ask-first-analytics'); ?></h3>
+                <h3><?php echo ($feedback['action'] ?? '') === 'clear' ? esc_html__('The record could not be deleted', 'ask-first-analytics') : esc_html__('The record was not saved', 'ask-first-analytics'); ?></h3>
                 <p><?php echo ($feedback['action'] ?? '') === 'clear'
-                    ? esc_html__('The previous review may still be current. Turn collection off in Setup and follow the recovery instructions below.', 'ask-first-analytics')
+                    ? esc_html__('Try again.', 'ask-first-analytics')
                     : esc_html__('Your entries have been kept where safe. Correct the items below and submit again.', 'ask-first-analytics'); ?></p>
                 <ul class="ul-disc"><?php foreach ($errors as $error) : ?><li><?php echo esc_html($error); ?></li><?php endforeach; ?></ul>
             </div>
         <?php endif; ?>
-        <details class="afa-advanced-action">
-            <summary><?php esc_html_e('How to prepare the acceptance receipt', 'ask-first-analytics'); ?></summary>
-            <p><?php esc_html_e('A developer runs the real-Google tests on an isolated site with synthetic data and supplies acceptance-receipt.json plus the evidence reference. The receipt must match this exact site, destination, build and approved pages.', 'ask-first-analytics'); ?></p>
-            <?php if (! empty($report['qualification_mode'])) : ?><p><strong><?php esc_html_e('Synthetic commissioning is active. Production review is still pending.', 'ask-first-analytics'); ?></strong> <a href="<?php echo esc_url(self::tab_url('overview', 'afa-collection')); ?>"><?php esc_html_e('Manage test collection', 'ask-first-analytics'); ?></a></p><?php endif; ?>
-            <p><a href="<?php echo esc_url(ASK_FIRST_ANALYTICS_URL . 'docs/healthcare-site-verification.md'); ?>"><?php esc_html_e('Developer commissioning instructions', 'ask-first-analytics'); ?></a></p>
-        </details>
         <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post" class="afa-form afa-review-sections">
             <input type="hidden" name="action" value="ask_first_analytics_record_verification">
             <?php wp_nonce_field('ask_first_analytics_record_verification'); ?>
             <?php if (! empty($field_errors['checks'])) : ?><div id="afa-error-checks" class="afa-field-error"><p><?php esc_html_e('Confirm each review statement before saving:', 'ask-first-analytics'); ?></p><ul class="ul-disc"><?php foreach ($field_errors['checks'] as $error) : ?><li><?php echo esc_html($error); ?></li><?php endforeach; ?></ul></div><?php endif; ?>
             <fieldset class="afa-field"><legend><?php esc_html_e('1. Google destination and settings', 'ask-first-analytics'); ?></legend>
-                <p><?php echo esc_html(sprintf(__('Measurement ID configured in Setup: %s', 'ask-first-analytics'), $settings['measurement_id'] ?: __('Not configured', 'ask-first-analytics'))); ?></p>
+                <p><?php echo esc_html(sprintf(__('Measurement ID: %s', 'ask-first-analytics'), $settings['measurement_id'] ?: __('Not configured', 'ask-first-analytics'))); ?></p>
                 <?php self::render_review_input('ga_property_id', __('GA property ID', 'ask-first-analytics'), $input, $field_errors, __('Numeric property ID from Google Analytics Admin → Property details. This is different from the G- measurement ID.', 'ask-first-analytics')); ?>
                 <?php self::render_review_input('ga_stream_id', __('GA web-stream ID', 'ask-first-analytics'), $input, $field_errors, __('Numeric stream ID from Admin → Data streams → select your web stream.', 'ask-first-analytics')); ?>
                 <?php self::render_review_checks(['enhanced_measurement_off', 'signals_off', 'advertising_off', 'user_data_off'], $input, $field_errors); ?>
@@ -637,463 +843,135 @@ final class Ask_First_Analytics_Admin_Page
                 <?php self::render_review_input('legal_reference', __('Legal / risk review reference', 'ask-first-analytics'), $input, $field_errors, __('Reference the site-specific privacy/risk assessment and the reviewer’s decision. Do not include patient details.', 'ask-first-analytics')); ?>
                 <?php self::render_review_checks(['legal_review_done'], $input, $field_errors); ?>
             </fieldset>
-            <div class="afa-field"><h3><?php esc_html_e('4. Record the completed review', 'ask-first-analytics'); ?></h3>
-                <p><?php esc_html_e('Saving records you as the reviewer and validates the receipt against the current site. The collection switch stays as you set it; an enabled site can resume once all requirements are met. Check Setup after saving.', 'ask-first-analytics'); ?></p>
-                <?php submit_button(__('Record completed site review', 'ask-first-analytics')); ?>
-            </div>
+            <?php submit_button(__('Save the record', 'ask-first-analytics'), 'secondary'); ?>
         </form>
-        <?php self::section_end(); ?>
-        <?php self::section_start(__('Review record and maintenance', 'ask-first-analytics'), __('Export a copy or invalidate the production healthcare review. To stop collection, including synthetic tests, turn the switch off in Setup and purge caches.', 'ask-first-analytics'), true); ?>
+        <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post" data-afa-confirm="<?php esc_attr_e('Delete the developer test record?', 'ask-first-analytics'); ?>">
+            <input type="hidden" name="action" value="ask_first_analytics_clear_verification">
+            <?php wp_nonce_field('ask_first_analytics_clear_verification'); ?>
+            <button type="submit" class="button"><?php esc_html_e('Delete the record', 'ask-first-analytics'); ?></button>
+        </form>
+        </details>
         <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post">
             <input type="hidden" name="action" value="ask_first_analytics_export_verification">
             <?php wp_nonce_field('ask_first_analytics_export_verification'); ?>
-            <button type="submit" class="button"><?php esc_html_e('Export review record', 'ask-first-analytics'); ?></button>
-        </form>
-        <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post" data-afa-confirm="<?php esc_attr_e('Invalidate this production healthcare review? Synthetic qualification can still run. To stop all collection through this plugin, turn the switch off in Setup and purge caches.', 'ask-first-analytics'); ?>">
-            <input type="hidden" name="action" value="ask_first_analytics_clear_verification">
-            <?php wp_nonce_field('ask_first_analytics_clear_verification'); ?>
-            <p><button type="submit" class="button"><?php esc_html_e('Invalidate site review', 'ask-first-analytics'); ?></button></p>
-        </form>
-        <p><a href="<?php echo esc_url(self::tab_url('overview', 'afa-collection')); ?>"><?php esc_html_e('To turn the switch off without deleting the review, use Collection control', 'ask-first-analytics'); ?></a></p>
-        <?php self::section_end(true);
-    }
-
-    private static function render_diagnostics(array $report): void
-    {
-        $site_kit = (array) $report['site_kit'];
-        $last_scan = (array) $report['last_scan'];
-
-        self::section_start(
-            __('Check analytics sources', 'ask-first-analytics'),
-            __('Remove competing tags, then run this initial HTML check. Actual browser traffic is tested separately during Site review.', 'ask-first-analytics')
-        );
-        ?>
-        <table class="widefat striped afa-diagnostics-table">
-            <tbody>
-                <tr><th><?php esc_html_e('WordPress environment', 'ask-first-analytics'); ?></th><td><?php echo esc_html((string) $report['environment']); ?></td></tr>
-                <tr><th><?php esc_html_e('Collection switch', 'ask-first-analytics'); ?></th><td><?php echo ! empty($report['enabled']) ? esc_html__('On (requirements still apply)', 'ask-first-analytics') : esc_html__('Off', 'ask-first-analytics'); ?></td></tr>
-                <tr><th><?php esc_html_e('Ask First measurement ID', 'ask-first-analytics'); ?></th><td><code><?php echo esc_html((string) ($report['measurement_id'] ?: __('Not configured', 'ask-first-analytics'))); ?></code></td></tr>
-                <tr><th><?php esc_html_e('Site Kit', 'ask-first-analytics'); ?></th><td><?php echo esc_html(self::site_kit_status_label($site_kit, (string) $report['environment'])); ?></td></tr>
-                <tr><th><?php esc_html_e('Site Kit measurement ID', 'ask-first-analytics'); ?></th><td><code><?php echo esc_html((string) ($site_kit['measurement_id'] ?: __('Not available', 'ask-first-analytics'))); ?></code></td></tr>
-                <tr><th><?php esc_html_e('Measurement IDs', 'ask-first-analytics'); ?></th><td><?php echo esc_html(self::id_match_label($site_kit)); ?></td></tr>
-            </tbody>
-        </table>
-
-        <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post" class="afa-scan-action">
-            <input type="hidden" name="action" value="ask_first_analytics_run_scan">
-            <?php wp_nonce_field('ask_first_analytics_run_scan'); ?>
-            <button type="submit" class="button button-primary"><?php esc_html_e('Run initial HTML check', 'ask-first-analytics'); ?></button>
-            <span><?php esc_html_e('Audits the homepage, Privacy Policy, recent content, and excluded pages for initial HTML tag placement.', 'ask-first-analytics'); ?></span>
-        </form>
-        <?php self::section_end(); ?>
-
-        <?php
-        self::section_start(
-            __('Last initial HTML audit', 'ask-first-analytics'),
-            [] !== $last_scan && ! empty($last_scan['scanned_at'])
-                ? sprintf(
-                    /* translators: %s: Formatted scan time. */
-                    __('Completed %s', 'ask-first-analytics'),
-                    self::format_date((string) $last_scan['scanned_at'])
-                )
-                : __('No audit has been run yet.', 'ask-first-analytics')
-        );
-
-        if (empty($last_scan['pages']) || ! is_array($last_scan['pages'])) {
-            echo '<p>' . esc_html__('Run the audit to inspect current public HTML for loader and tag placement.', 'ask-first-analytics') . '</p>';
-        } else {
-            ?>
-            <div class="afa-table-scroll">
-                <table class="widefat striped afa-scan-results">
-                    <thead><tr><th><?php esc_html_e('URL', 'ask-first-analytics'); ?></th><th><?php esc_html_e('Result', 'ask-first-analytics'); ?></th><th><?php esc_html_e('Source evidence', 'ask-first-analytics'); ?></th><th><?php esc_html_e('IDs observed', 'ask-first-analytics'); ?></th></tr></thead>
-                    <tbody>
-                        <?php foreach ($last_scan['pages'] as $page) : ?>
-                            <?php
-                            $evidence = [];
-                            if (($page['source'] ?? '') === 'ask_first_analytics' || ! empty($page['afa_present'])) {
-                                $evidence[] = __('Ask First Analytics loader present', 'ask-first-analytics');
-                            }
-                            if (! empty($page['signals']) && is_array($page['signals'])) {
-                                $evidence = array_merge($evidence, $page['signals']);
-                            }
-                            $evidence_text = implode(', ', array_unique($evidence));
-                            if ('' === $evidence_text) {
-                                $evidence_text = (string) ($page['message'] ?? __('Clean initial HTML (No static tracking tags)', 'ask-first-analytics'));
-                            }
-                            ?>
-                            <tr>
-                                <td><a href="<?php echo esc_url((string) ($page['url'] ?? '')); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html((string) ($page['url'] ?? '')); ?></a></td>
-                                <td><?php echo esc_html(self::scan_result_label((array) $page)); ?></td>
-                                <td><?php echo esc_html($evidence_text); ?></td>
-                                <td><code><?php echo esc_html(implode(', ', (array) ($page['ids'] ?? [])) ?: '—'); ?></code></td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-            <?php
-        }
-        ?>
-        <p><strong><?php esc_html_e('Initial HTML evidence status:', 'ask-first-analytics'); ?></strong> <?php echo esc_html(self::evidence_label((string) $report['scan_status'])); ?></p>
-        <p class="description"><?php esc_html_e('This bounded scan inspects initial HTML only. It cannot prove runtime collection, payload safety, Google property settings, cache behavior or absence of later/proxied tags. Healthcare mode requires a complete current scan and separate real-tag/site review evidence.', 'ask-first-analytics'); ?></p>
-        <?php self::section_end(); ?>
-
-        <?php
-        self::section_start(
-            __('Active plugins to review', 'ask-first-analytics'),
-            __('These plugins have names commonly associated with analytics or script insertion. Presence alone does not prove tag placement.', 'ask-first-analytics'),
-            true
-        );
-        if ([] === $report['candidate_plugins']) {
-            echo '<p>' . esc_html__('No candidate plugins were identified by name.', 'ask-first-analytics') . '</p>';
-        } else {
-            echo '<ul class="ul-disc">';
-            foreach ($report['candidate_plugins'] as $plugin) {
-                echo '<li><strong>' . esc_html((string) $plugin['name']) . '</strong> <code>' . esc_html((string) $plugin['file']) . '</code></li>';
-            }
-            echo '</ul>';
-        }
-        self::section_end(true);
-    }
-
-    /**
-     * @param array<string, mixed> $request
-     */
-    private static function render_inventory_filters(array $request): void
-    {
-        ?>
-        <form method="get" action="<?php echo esc_url(admin_url('options-general.php')); ?>" class="afa-inventory-filters">
-            <input type="hidden" name="page" value="<?php echo esc_attr(Ask_First_Analytics_Settings::PAGE_SLUG); ?>">
-            <input type="hidden" name="tab" value="content">
-            <label>
-                <span><?php esc_html_e('Show', 'ask-first-analytics'); ?></span>
-                <select name="inventory_view">
-                    <option value="all" <?php selected('all', $request['inventory_view']); ?>><?php esc_html_e('All pages', 'ask-first-analytics'); ?></option>
-                    <?php if (! empty(Ask_First_Analytics_Settings::get_stored_settings()['healthcare_mode'])) : ?>
-                        <option value="unreviewed" <?php selected('unreviewed', $request['inventory_view']); ?>><?php esc_html_e('Needs review', 'ask-first-analytics'); ?></option>
-                        <option value="approved" <?php selected('approved', $request['inventory_view']); ?>><?php esc_html_e('Approved public pages', 'ask-first-analytics'); ?></option>
-                        <option value="stale" <?php selected('stale', $request['inventory_view']); ?>><?php esc_html_e('Review again', 'ask-first-analytics'); ?></option>
-                    <?php endif; ?>
-                    <option value="blocked" <?php selected(in_array($request['inventory_view'], ['blocked', 'excluded'], true)); ?>><?php esc_html_e('Excluded pages', 'ask-first-analytics'); ?></option>
-                    <option value="suggested" <?php selected('suggested', $request['inventory_view']); ?>><?php esc_html_e('Suggestions to inspect', 'ask-first-analytics'); ?></option>
-                </select>
-            </label>
-            <label>
-                <span><?php esc_html_e('Content type', 'ask-first-analytics'); ?></span>
-                <select name="post_type_filter">
-                    <option value=""><?php esc_html_e('All content types', 'ask-first-analytics'); ?></option>
-                    <?php foreach (get_post_types(['public' => true, 'show_ui' => true], 'objects') as $post_type) : ?>
-                        <?php if ('attachment' === $post_type->name) { continue; } ?>
-                        <option value="<?php echo esc_attr($post_type->name); ?>" <?php selected($post_type->name, $request['post_type_filter']); ?>><?php echo esc_html($post_type->labels->name); ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label>
-                <span><?php esc_html_e('Search pages', 'ask-first-analytics'); ?></span>
-                <input type="search" name="s" value="<?php echo esc_attr((string) $request['s']); ?>" placeholder="<?php esc_attr_e('Search title or content', 'ask-first-analytics'); ?>">
-            </label>
-            <button type="submit" class="button"><?php esc_html_e('Filter', 'ask-first-analytics'); ?></button>
+            <p><button type="submit" class="button"><?php esc_html_e('Download settings, page decisions and checks', 'ask-first-analytics'); ?></button></p>
         </form>
         <?php
+        self::panel_end();
     }
 
-    /**
-     * @param array<string, mixed> $item
-     */
-    private static function render_inventory_row(array $item): void
+    private static function render_feedback(): void
     {
-        $healthcare = ! empty(Ask_First_Analytics_Settings::get_stored_settings()['healthcare_mode']);
-        $review = (array) ($item['healthcare_review'] ?? []);
-        $hard_reasons = array_values(array_diff((array) $item['exclusion_reasons'], ['healthcare_page_review_required']));
-        $status_class = ! empty($item['excluded']) ? 'neutral' : (! empty($item['suggested']) ? 'review' : 'neutral');
-        $status_label = ! empty($item['excluded'])
-            ? __('Excluded', 'ask-first-analytics')
-            : (! empty($item['suggested']) ? __('Review suggested', 'ask-first-analytics') : __('No configured exclusion', 'ask-first-analytics'));
-        if ($healthcare) {
-            $status_label = [] !== $hard_reasons ? __('Excluded', 'ask-first-analytics') : match ((string) ($review['status'] ?? 'unreviewed')) {
-                'approved' => __('Approved', 'ask-first-analytics'),
-                'stale' => __('Review again', 'ask-first-analytics'),
-                default => __('Needs review', 'ask-first-analytics'),
-            };
-            $status_class = [] !== $hard_reasons ? 'neutral' : (($review['status'] ?? '') === 'approved' ? 'good' : 'review');
-        }
-        ?>
-        <tr>
-            <th scope="row" class="check-column"><input type="checkbox" name="content_ids[]" value="<?php echo esc_attr((string) $item['id']); ?>" data-afa-row-checkbox aria-label="<?php echo esc_attr(sprintf(__('Select %s', 'ask-first-analytics'), (string) $item['title'])); ?>"></th>
-            <td class="column-primary" data-label="<?php esc_attr_e('Content', 'ask-first-analytics'); ?>">
-                <strong><a href="<?php echo esc_url((string) $item['edit_url']); ?>"><?php echo esc_html((string) $item['title']); ?></a></strong>
-                <div class="row-actions">
-                    <span><a href="<?php echo esc_url((string) $item['preview_url']); ?>" target="_blank" rel="noopener noreferrer"><?php echo 'publish' === $item['post_status'] ? esc_html__('View', 'ask-first-analytics') : esc_html__('Preview', 'ask-first-analytics'); ?></a></span>
-                    <?php if ('' !== (string) $item['url']) : ?><span> | <code><?php echo esc_html((string) wp_parse_url((string) $item['url'], PHP_URL_PATH)); ?></code></span><?php endif; ?>
-                </div>
-            </td>
-            <td data-label="<?php esc_attr_e('Type / ID', 'ask-first-analytics'); ?>"><?php echo esc_html((string) $item['post_type_label']); ?><br><code>#<?php echo esc_html((string) $item['id']); ?></code></td>
-            <td data-label="<?php esc_attr_e('Page decision', 'ask-first-analytics'); ?>"><span class="afa-status-pill afa-status-pill--<?php echo esc_attr($status_class); ?>"><?php echo esc_html($status_label); ?></span>
-                <?php if (! empty($item['reviewed'])) : ?><br><small><?php esc_html_e('Suggestion dismissed', 'ask-first-analytics'); ?></small><?php endif; ?>
-            </td>
-            <td data-label="<?php esc_attr_e('Why / next action', 'ask-first-analytics'); ?>">
-                <?php if ($healthcare) : ?>
-                    <p><?php echo esc_html(match (true) {
-                        [] !== $hard_reasons => __('Collection stays off for this page. Review the reason below.', 'ask-first-analytics'),
-                        ($review['status'] ?? '') === 'approved' => sprintf(__('Reported to GA as Public page %d after site review and consent.', 'ask-first-analytics'), $item['id']),
-                        ($review['status'] ?? '') === 'stale' => __('Open the changed page and review it again before reapproving.', 'ask-first-analytics'),
-                        default => __('Open the page, then approve it only if it contains eligible public content.', 'ask-first-analytics'),
-                    }); ?></p>
-                    <?php if (! empty($review['reviewed_at'])) : ?><small><?php echo esc_html(sprintf(__('Reviewed %s', 'ask-first-analytics'), self::format_date((string) $review['reviewed_at']))); ?></small><?php endif; ?>
-                <?php endif; ?>
-                <?php if (! empty($item['exclusion_reasons'])) : ?>
-                    <strong><?php echo esc_html(implode(', ', array_map([self::class, 'exclusion_reason_label'], $item['exclusion_reasons']))); ?></strong>
-                <?php endif; ?>
-                <?php if (! empty($item['suggestion_labels'])) : ?>
-                    <ul class="afa-reasons">
-                        <?php foreach ($item['suggestion_labels'] as $label) : ?><li><?php echo esc_html((string) $label); ?></li><?php endforeach; ?>
-                    </ul>
-                <?php elseif (empty($item['exclusion_reasons']) && ! $healthcare) : ?>
-                    <span aria-hidden="true">—</span>
-                <?php endif; ?>
-            </td>
-        </tr>
-        <?php
-    }
-
-    /**
-     * @param array<string, mixed> $inventory
-     * @param array<string, mixed> $request
-     */
-    private static function render_inventory_pagination(array $inventory, array $request): void
-    {
-        if ((int) $inventory['pages'] < 2) {
-            return;
-        }
-
-        $base = add_query_arg(
-            [
-                'page'             => Ask_First_Analytics_Settings::PAGE_SLUG,
-                'tab'              => 'content',
-                'inventory_view'   => $request['inventory_view'],
-                'post_type_filter' => $request['post_type_filter'],
-                's'                => $request['s'],
-                'paged'            => '%#%',
-            ],
-            admin_url('options-general.php')
-        );
-        $links = paginate_links(
-            [
-                'base'      => $base,
-                'format'    => '',
-                'current'   => (int) $inventory['page'],
-                'total'     => (int) $inventory['pages'],
-                'type'      => 'list',
-                'prev_text' => __('Previous', 'ask-first-analytics'),
-                'next_text' => __('Next', 'ask-first-analytics'),
-            ]
-        );
-
-        if (is_string($links)) {
-            echo '<nav class="afa-pagination" aria-label="' . esc_attr__('Content inventory pages', 'ask-first-analytics') . '">' . wp_kses_post($links) . '</nav>';
-        }
-    }
-
-    /**
-     * @param array<string, mixed> $report
-     */
-    private static function render_mode_badge(array $report, array $settings): void
-    {
-        $state = self::collection_state($settings, $report, self::eligible_approved_count($settings));
-        echo '<span class="afa-mode-badge afa-mode-badge--' . esc_attr($state['tone']) . '">' . esc_html($state['label']) . '</span>';
-    }
-
-    private static function render_tabs(string $current): void
-    {
-        echo '<nav class="nav-tab-wrapper afa-tabs" aria-label="' . esc_attr__('Analytics Privacy sections', 'ask-first-analytics') . '">';
-        foreach (self::TABS as $slug => $label) {
-            $url = add_query_arg(
-                ['page' => Ask_First_Analytics_Settings::PAGE_SLUG, 'tab' => $slug],
-                admin_url('options-general.php')
-            );
-            printf(
-                '<a class="nav-tab %s" href="%s"%s>%s</a>',
-                $current === $slug ? 'nav-tab-active' : '',
-                esc_url($url),
-                $current === $slug ? ' aria-current="page"' : '',
-                esc_html($label)
-            );
-        }
-        echo '</nav>';
-    }
-
-    private static function current_tab(): string
-    {
-        $tab = isset($_GET['tab']) ? sanitize_key(wp_unslash((string) $_GET['tab'])) : 'overview';
-
-        return isset(self::TABS[$tab]) ? $tab : 'overview';
-    }
-
-    private static function render_query_notice(): void
-    {
-        $bulk = Ask_First_Analytics_Content_Inventory::bulk_feedback();
-        if ($bulk) {
-            $tone = ! empty($bulk['failed']) || ! empty($bulk['errors']) ? 'warning' : 'success';
-            echo '<div class="notice notice-' . esc_attr($tone) . ' is-dismissible" role="status"><p>';
-            echo (int) $bulk['selected'] > 0
-                ? esc_html(sprintf(__('%d of %d selected pages updated. %d could not be updated.', 'ask-first-analytics'), (int) $bulk['succeeded'], (int) $bulk['selected'], (int) $bulk['failed']))
-                : esc_html__('No pages were changed.', 'ask-first-analytics');
+        $bulk = Ask_First_Analytics_Content_Inventory::consume_feedback();
+        if ([] !== $bulk) {
+            $tone = [] !== $bulk['errors'] ? 'warning' : 'success';
+            echo '<div class="notice notice-' . esc_attr($tone) . ' is-dismissible"><p>';
+            /* translators: 1: Number changed, 2: Number selected. */
+            echo esc_html(sprintf(__('%1$d of %2$d selected pages updated.', 'ask-first-analytics'), (int) $bulk['succeeded'], (int) $bulk['selected']));
             echo '</p>';
-            if (! empty($bulk['errors'])) {
+            if ([] !== $bulk['errors']) {
                 echo '<ul class="ul-disc">';
-                foreach ($bulk['errors'] as $error) { echo '<li>' . esc_html($error) . '</li>'; }
+                foreach ($bulk['errors'] as $error) {
+                    echo '<li>' . esc_html($error) . '</li>';
+                }
                 echo '</ul>';
             }
             echo '</div>';
         }
-        if (isset($_GET['afa_review'])) {
-            $result = sanitize_key(wp_unslash((string) $_GET['afa_review']));
-            if ('saved' === $result) {
-                echo '<div class="notice notice-success is-dismissible" role="status"><p>' . esc_html__('Site review recorded. Your collection switch is unchanged; check Setup for current eligibility.', 'ask-first-analytics') . ' <a href="' . esc_url(self::tab_url('overview', 'afa-collection')) . '">' . esc_html__('Return to Setup', 'ask-first-analytics') . '</a></p></div>';
-            } elseif ('cleared' === $result) {
-                echo '<div class="notice notice-warning is-dismissible" role="status"><p>' . esc_html__('Site review invalidated. Production healthcare collection requires a new review. Synthetic qualification can still run; turn the switch off in Setup and purge caches to stop collection through this plugin.', 'ask-first-analytics') . '</p></div>';
+
+        $notices = [
+            'afa_review' => ['saved' => __('Developer test record saved.', 'ask-first-analytics'), 'cleared' => __('Developer test record deleted.', 'ask-first-analytics')],
+            'afa_reset'  => ['complete' => __('Every visitor will be asked again.', 'ask-first-analytics')],
+        ];
+        foreach ($notices as $parameter => $messages) {
+            $value = isset($_GET[$parameter]) ? sanitize_key(wp_unslash((string) $_GET[$parameter])) : '';
+            if (isset($messages[$value])) {
+                echo '<div class="notice notice-success is-dismissible"><p>' . esc_html($messages[$value]) . '</p></div>';
             }
         }
-        if (isset($_GET['afa_scan']) && 'complete' === sanitize_key(wp_unslash((string) $_GET['afa_scan']))) {
-            echo '<div class="notice notice-info is-dismissible" role="status"><p>' . esc_html__('Initial HTML check finished. Review its results below; completion alone does not mean the site passed.', 'ask-first-analytics') . '</p></div>';
+    }
+
+    private static function render_tabs(string $current, array $settings): void
+    {
+        echo '<nav class="nav-tab-wrapper afa-tabs" aria-label="' . esc_attr__('Ask First Analytics sections', 'ask-first-analytics') . '">';
+        foreach (self::tabs() as $slug => $label) {
+            printf(
+                '<a class="nav-tab%s" href="%s"%s>%s</a>',
+                $current === $slug ? ' nav-tab-active' : '',
+                esc_url(self::url($slug)),
+                $current === $slug ? ' aria-current="page"' : '',
+                esc_html($label)
+            );
         }
-        if (isset($_GET['afa_reset']) && 'complete' === sanitize_key(wp_unslash((string) $_GET['afa_reset']))) {
-            echo '<div class="notice notice-success is-dismissible" role="status"><p>' . esc_html__('Visitors will be asked for a fresh analytics choice.', 'ask-first-analytics') . '</p></div>';
+        if (! $settings['setup_finished']) {
+            echo '<a class="nav-tab" href="' . esc_url(self::url('setup')) . '">' . esc_html__('Guided setup', 'ask-first-analytics') . '</a>';
+        }
+        echo '</nav>';
+    }
+
+    private static function panel_start(string $title, string $intro = '', string $id = ''): void
+    {
+        echo '<section class="afa-panel"' . ('' !== $id ? ' id="' . esc_attr($id) . '"' : '') . '><h2>' . esc_html($title) . '</h2>';
+        if ('' !== $intro) {
+            echo '<p class="afa-panel__intro">' . esc_html($intro) . '</p>';
         }
     }
 
-    private static function section_start(string $title, string $description = '', bool $collapsible = false): void
+    private static function panel_end(): void
     {
-        if ($collapsible) {
-            echo '<details class="afa-section afa-section--details"><summary><span>' . esc_html($title) . '</span></summary><div class="afa-section__content">';
-        } else {
-            echo '<section class="afa-section"><div class="afa-section__content"><h2>' . esc_html($title) . '</h2>';
-        }
+        echo '</section>';
+    }
 
-        if ('' !== $description) {
-            echo '<p class="afa-section__intro">' . esc_html($description) . '</p>';
+    private static function name(string $field): string
+    {
+        return Ask_First_Analytics_Settings::OPTION_NAME . '[' . $field . ']';
+    }
+
+    /** @param string $attributes Extra attributes, already escaped. */
+    private static function form_start(string $return_url = '', string $attributes = ''): void
+    {
+        echo '<form action="options.php" method="post" class="afa-form" ' . $attributes . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        settings_fields(Ask_First_Analytics_Settings::OPTION_GROUP);
+        if ('' !== $return_url) {
+            // WordPress returns to the last field with this name.
+            echo '<input type="hidden" name="_wp_http_referer" value="' . esc_attr($return_url) . '">';
         }
     }
 
-    private static function section_end(bool $collapsible = false): void
+    private static function form_end(): void
     {
-        echo $collapsible ? '</div></details>' : '</div></section>';
+        echo '</form>';
     }
 
-    private static function status_card(string $title, string $value, string $state, string $description): void
+    /** @param array<string, string> $options */
+    private static function choices(string $field, string $legend, string $current, array $options): void
     {
-        ?>
-        <article class="afa-status-card afa-status-card--<?php echo esc_attr($state); ?>">
-            <span><?php echo esc_html($title); ?></span>
-            <strong><?php echo esc_html($value); ?></strong>
-            <p><?php echo esc_html($description); ?></p>
-        </article>
-        <?php
+        echo '<fieldset class="afa-choices"><legend>' . esc_html($legend) . '</legend>';
+        foreach ($options as $value => $label) {
+            printf(
+                '<label><input type="radio" name="%1$s" value="%2$s" data-afa-choice="%3$s" %4$s><span>%5$s</span></label>',
+                esc_attr(self::name($field)),
+                esc_attr($value),
+                esc_attr($field),
+                checked($value, $current, false),
+                esc_html($label)
+            );
+        }
+        echo '</fieldset>';
     }
 
-    /**
-     * @param array<string, mixed> $site_kit
-     */
-    private static function site_kit_status_label(array $site_kit, string $environment): string
+    private static function ago(int $timestamp): string
     {
-        if (empty($site_kit['installed'])) {
-            return __('Not installed', 'ask-first-analytics');
-        }
-        if (empty($site_kit['active'])) {
-            return __('Installed, inactive', 'ask-first-analytics');
-        }
-        if (true === $site_kit['use_snippet']) {
-            return 'production' === $environment
-                ? __('Configured to place GA code', 'ask-first-analytics')
-                : sprintf(
-                    /* translators: %s: WordPress environment name. */
-                    __('Configured to place GA code; suppressed in %s', 'ask-first-analytics'),
-                    $environment
-                );
-        }
-        if (false === $site_kit['use_snippet']) {
-            return __('Connected, code placement off', 'ask-first-analytics');
-        }
-        return __('Active, placement status unknown', 'ask-first-analytics');
-    }
-
-    /**
-     * @param array<string, mixed> $site_kit
-     */
-    private static function id_match_label(array $site_kit): string
-    {
-        if (true === $site_kit['measurement_matches']) {
-            return __('Match', 'ask-first-analytics');
-        }
-        if (false === $site_kit['measurement_matches']) {
-            return __('Conflict', 'ask-first-analytics');
-        }
-        return __('Not enough information', 'ask-first-analytics');
-    }
-
-    /**
-     * @param array<string, mixed> $page
-     */
-    private static function scan_result_label(array $page): string
-    {
-        if (($page['status'] ?? '') !== 'checked') {
-            return ($page['status'] ?? '') === 'http_error'
-                ? __('Page returned an HTTP error; check incomplete', 'ask-first-analytics')
-                : __('Could not retrieve this page; check incomplete', 'ask-first-analytics');
-        }
-        if (! empty($page['competing_tag_observed'])) {
-            return __('Competing static tag detected', 'ask-first-analytics');
-        }
-
-        if (($page['source'] ?? '') === 'ask_first_analytics' || ! empty($page['afa_present'])) {
-            return __('Managed by Ask First Analytics', 'ask-first-analytics');
-        }
-
-        return match ((string) ($page['status'] ?? '')) {
-            'checked'     => __('No Google tag or Ask First loader in initial HTML', 'ask-first-analytics'),
-            'unavailable' => __('Could not retrieve this page', 'ask-first-analytics'),
-            'http_error'  => __('Page returned an HTTP error', 'ask-first-analytics'),
-            default       => __('Unknown', 'ask-first-analytics'),
-        };
-    }
-
-    private static function exclusion_reason_label(string $reason): string
-    {
-        $labels = [
-            'excluded_page_id'    => __('Direct page selection', 'ask-first-analytics'),
-            'sensitive_post_meta' => __('Sensitive-page checkbox', 'ask-first-analytics'),
-            'excluded_post_type'  => __('Content-type rule', 'ask-first-analytics'),
-            'excluded_path'       => __('Path rule', 'ask-first-analytics'),
-            'sensitive_block'     => __('Sensitive block', 'ask-first-analytics'),
-            'healthcare_page_review_required' => __('Public-page approval missing or stale', 'ask-first-analytics'),
-            'healthcare_non_public_content' => __('Unpublished or protected content', 'ask-first-analytics'),
-            'healthcare_sensitive_title_or_path' => __('Patient workflow title or path', 'ask-first-analytics'),
-            'healthcare_sensitive_template' => __('Sensitive template', 'ask-first-analytics'),
-            'healthcare_form_content' => __('Form content', 'ask-first-analytics'),
-            'healthcare_dynamic_shortcode' => __('Dynamic shortcode requires exclusion', 'ask-first-analytics'),
-            'healthcare_external_form_or_portal' => __('External form or portal', 'ask-first-analytics'),
-            'healthcare_analytics_code_in_content' => __('Independent analytics code', 'ask-first-analytics'),
-            'healthcare_form_block' => __('Form or search block', 'ask-first-analytics'),
-            'healthcare_unresolved_content' => __('Content could not be safely resolved', 'ask-first-analytics'),
-        ];
-
-        return $labels[$reason] ?? $reason;
+        /* translators: %s: Time span, such as "5 minutes". */
+        return $timestamp > 0 ? sprintf(__('Checked %s ago.', 'ask-first-analytics'), human_time_diff($timestamp)) : '';
     }
 
     private static function format_date(string $value): string
     {
-        if ('' === $value) {
-            return __('Not recorded yet', 'ask-first-analytics');
-        }
-
         $timestamp = strtotime($value);
 
-        if (false === $timestamp) {
-            return $value;
-        }
-
-        $formatted = wp_date(get_option('date_format') . ' ' . get_option('time_format'), $timestamp);
-
-        return false !== $formatted ? $formatted : $value;
+        return '' === $value || false === $timestamp
+            ? __('not recorded', 'ask-first-analytics')
+            : (string) wp_date(get_option('date_format') . ' ' . get_option('time_format'), $timestamp);
     }
 }

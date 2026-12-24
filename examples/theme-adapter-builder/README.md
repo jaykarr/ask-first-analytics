@@ -5,18 +5,10 @@ themes like Divi, Elementor, or Beaver Builder. Builder themes often apply
 broad CSS resets to buttons, links, and form controls that can override the
 plugin's styling.
 
-## Key differences from standard themes
-
-Builder themes typically:
-
-- Apply aggressive `!important` rules to all `button` and `a` elements
-- Use their own font loading systems
-- Render footer content through builder modules, not PHP templates
-- May override `box-sizing`, `line-height`, and `border-radius` globally
-
-The plugin's stylesheet uses a cascade `@layer` and scoped selectors to
-resist most of these overrides. The adapter adds targeted defensive rules
-only where needed.
+Try **Appearance > Match my site** first. The banner and panel reset builder
+button, heading and link styles by themselves, so this file only needs to set
+tokens and the look of a control placed in a builder footer. Divi, Elementor and
+Beaver Builder themselves have not been tested with 1.4.0.
 
 ## Setup
 
@@ -49,7 +41,7 @@ add_action('wp_enqueue_scripts', function (): void {
 After adding the adapter, check these in your browser:
 
 1. The consent prompt appears with your brand colors
-2. Both "Allow" and "Continue without" buttons are equally prominent
+2. Both choices are the same size and equally prominent
 3. The focus ring is visible when tabbing through controls
 4. The prompt does not cover essential page content on mobile
 5. The launcher button in the footer matches surrounding links

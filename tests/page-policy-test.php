@@ -44,6 +44,11 @@ function afa_policy_test_reset(): void
         'robots'          => false,
         'favicon'         => false,
         'json'            => false,
+        'search'          => false,
+        'too_early'       => false,
+        'archive'         => false,
+        'home'            => 'https://site.test/',
+        'permalink'       => 'https://site.test/public/',
         'meta_sensitive'  => false,
         'post_contents'   => [],
         'existing_posts'  => [42, 99],
@@ -158,6 +163,41 @@ function is_favicon(): bool
     return $GLOBALS['afa_policy_test']['favicon'];
 }
 
+function is_search(): bool
+{
+    return $GLOBALS['afa_policy_test']['search'];
+}
+
+function is_singular(): bool
+{
+    return ! $GLOBALS['afa_policy_test']['archive'];
+}
+
+function is_front_page(): bool
+{
+    return false;
+}
+
+function is_home(): bool
+{
+    return false;
+}
+
+function did_action(string $hook): int
+{
+    return 'wp' === $hook && ! $GLOBALS['afa_policy_test']['too_early'] ? 1 : 0;
+}
+
+function home_url(string $path = ''): string
+{
+    return rtrim($GLOBALS['afa_policy_test']['home'], '/') . $path;
+}
+
+function get_permalink(int $post_id): string
+{
+    return $GLOBALS['afa_policy_test']['permalink'];
+}
+
 function wp_is_json_request(): bool
 {
     return $GLOBALS['afa_policy_test']['json'];
@@ -202,7 +242,9 @@ function apply_filters(string $hook_name, mixed $value, mixed ...$args): mixed
     return $GLOBALS['afa_policy_test']['extension_allow'];
 }
 
-require_once dirname(__DIR__) . '/includes/class-ask-first-analytics-settings.php';
+foreach (['appearance', 'settings', 'owner-check'] as $file) {
+    require_once dirname(__DIR__) . '/includes/class-ask-first-analytics-' . $file . '.php';
+}
 require_once dirname(__DIR__) . '/includes/class-ask-first-analytics-page-meta.php';
 require_once dirname(__DIR__) . '/includes/class-ask-first-analytics-page-policy.php';
 
@@ -224,6 +266,7 @@ function afa_policy_test_case(string $name, callable $arrange, bool $expected): 
         );
     }
 
+    $GLOBALS['afa_policy_checks'] = ($GLOBALS['afa_policy_checks'] ?? 0) + 1;
     echo "PASS  {$name}\n";
 }
 
@@ -322,4 +365,57 @@ afa_policy_test_case('non-public error request', static function (array &$state)
     $state['not_found'] = true;
 }, false);
 
-echo "\n14 policy checks passed.\n";
+afa_policy_test_case('path rules ignore letter case', static function (array &$state): void {
+    $state['request_uri'] = '/Apply/Step-Two/';
+    $state['settings']['excluded_path_prefixes'] = ['/apply'];
+}, false);
+
+afa_policy_test_case('mixed-case path rules match lower-case requests', static function (array &$state): void {
+    $state['request_uri'] = '/apply/';
+    $state['settings']['excluded_path_prefixes'] = ['/Apply'];
+}, false);
+
+afa_policy_test_case('encoded and doubled slashes cannot avoid a path rule', static function (array &$state): void {
+    $state['request_uri'] = '//%61pply//form/';
+    $state['settings']['excluded_path_prefixes'] = ['/apply'];
+}, false);
+
+afa_policy_test_case('path rules work without the installation folder', static function (array &$state): void {
+    $state['home'] = 'https://site.test/practice/';
+    $state['request_uri'] = '/practice/apply/';
+    $state['settings']['excluded_path_prefixes'] = ['/apply'];
+}, false);
+
+afa_policy_test_case('a page address rule holds on an alternate URL', static function (array &$state): void {
+    $state['queried_id'] = 42;
+    $state['post_type'] = 'page';
+    $state['permalink'] = 'https://site.test/apply/';
+    $state['request_uri'] = '/?p=42';
+    $state['settings']['excluded_path_prefixes'] = ['/apply'];
+}, false);
+
+afa_policy_test_case('search results in general mode', static function (array &$state): void {
+    $state['search'] = true;
+}, false);
+
+afa_policy_test_case('a term archive cannot match a page rule with the same number', static function (array &$state): void {
+    $state['archive'] = true;
+    $state['queried_id'] = 42;
+    $state['settings']['excluded_page_ids'] = [42];
+}, true);
+
+// An early caller must not decide for the rest of the request.
+afa_policy_test_reset();
+Ask_First_Analytics_Page_Policy::reset_cache();
+$GLOBALS['afa_policy_test']['too_early'] = true;
+$early = Ask_First_Analytics_Page_Policy::current_decision();
+$GLOBALS['afa_policy_test']['too_early'] = false;
+$GLOBALS['afa_policy_test']['queried_id'] = 42;
+$GLOBALS['afa_policy_test']['settings']['excluded_page_ids'] = [42];
+$later = Ask_First_Analytics_Page_Policy::current_decision();
+if ($early !== ['allowed' => false, 'reasons' => ['too_early']] || ! in_array('excluded_page_id', $later['reasons'], true)) {
+    throw new RuntimeException('An early call must answer no and must not be remembered.');
+}
+echo "PASS  an early call answers no and is not remembered\n";
+
+echo "\n" . ($GLOBALS['afa_policy_checks'] + 1) . " policy checks passed.\n";

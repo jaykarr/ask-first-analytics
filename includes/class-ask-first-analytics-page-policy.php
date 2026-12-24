@@ -28,14 +28,25 @@ final class Ask_First_Analytics_Page_Policy
             return self::$cached_decision;
         }
 
+        // Before the main query runs nothing is known about the page. Answer "no" without remembering it.
+        if (! did_action('wp')) {
+            return ['allowed' => false, 'reasons' => ['too_early']];
+        }
+
         $settings = Ask_First_Analytics_Settings::get_effective_settings();
         $reasons = [];
         $path = self::current_path();
-        $post_id = absint(get_queried_object_id());
+        // Archives also have a queried object ID, but it belongs to a term or author.
+        $post_id = is_singular() || is_front_page() || is_home() ? absint(get_queried_object_id()) : 0;
         $post_type = $post_id > 0 ? (string) get_post_type($post_id) : '';
 
         if (self::is_non_public_request()) {
             $reasons[] = 'non_public_request';
+        }
+
+        // Search words would travel in the page title, in every mode.
+        if (is_search()) {
+            $reasons[] = 'search_request';
         }
 
         if (empty($settings['enabled'])) {
@@ -53,8 +64,8 @@ final class Ask_First_Analytics_Page_Policy
         if (! empty($settings['healthcare_mode'])) {
             $reasons = array_merge($reasons, Ask_First_Analytics_Healthcare::request_reasons($post_id, $path));
 
-            if (! class_exists('Ask_First_Analytics_Verification') || ! Ask_First_Analytics_Verification::collection_permitted($settings)) {
-                $reasons[] = 'healthcare_verification_required';
+            foreach (Ask_First_Analytics_Site_Check::pause_codes($settings, Ask_First_Analytics_Owner_Check::is_check_request()) as $code) {
+                $reasons[] = 'healthcare_' . $code;
             }
         }
 
@@ -70,7 +81,7 @@ final class Ask_First_Analytics_Page_Policy
             $reasons[] = 'excluded_post_type';
         }
 
-        if (self::matches_excluded_path($path, $settings['excluded_path_prefixes'])) {
+        if (self::matches_excluded_path(array_merge([$path], self::post_paths($post_id)), $settings['excluded_path_prefixes'])) {
             $reasons[] = 'excluded_path';
         }
 
@@ -147,13 +158,6 @@ final class Ask_First_Analytics_Page_Policy
         $settings ??= Ask_First_Analytics_Settings::get_stored_settings();
         $reasons = [];
         $post_type = (string) get_post_type($post_id);
-        $permalink = get_permalink($post_id);
-        $path = is_string($permalink)
-            ? (string) wp_parse_url($permalink, PHP_URL_PATH)
-            : '';
-        $path = '/' . ltrim($path, '/');
-        $path = '/' === $path ? '/' : untrailingslashit($path);
-
         if (in_array($post_id, (array) $settings['excluded_page_ids'], true)) {
             $reasons[] = 'excluded_page_id';
         }
@@ -166,7 +170,7 @@ final class Ask_First_Analytics_Page_Policy
             $reasons[] = 'excluded_post_type';
         }
 
-        if (self::matches_excluded_path($path, (array) $settings['excluded_path_prefixes'])) {
+        if (self::matches_excluded_path(self::post_paths($post_id), (array) $settings['excluded_path_prefixes'])) {
             $reasons[] = 'excluded_path';
         }
 
@@ -225,10 +229,14 @@ final class Ask_First_Analytics_Page_Policy
         $request_uri = isset($_SERVER['REQUEST_URI'])
             ? wp_unslash((string) $_SERVER['REQUEST_URI'])
             : '/';
-        $path = (string) wp_parse_url($request_uri, PHP_URL_PATH);
-        $path = rawurldecode($path);
-        $path = (string) preg_replace('#/+#', '/', $path);
-        $path = '/' . ltrim($path, '/');
+
+        // parse_url() reads "//contact" as a host, so collapse leading slashes first.
+        return self::normalize_path((string) wp_parse_url('/' . ltrim($request_uri, '/'), PHP_URL_PATH));
+    }
+
+    private static function normalize_path(string $path): string
+    {
+        $path = (string) preg_replace('#/+#', '/', '/' . ltrim(rawurldecode($path), '/'));
 
         if (str_contains($path, "\0")) {
             return '/';
@@ -237,14 +245,43 @@ final class Ask_First_Analytics_Page_Policy
         return '/' === $path ? '/' : untrailingslashit($path);
     }
 
+    /** The queried page's own address, so an alternate URL cannot avoid a path rule. @return string[] */
+    private static function post_paths(int $post_id): array
+    {
+        $permalink = $post_id > 0 ? get_permalink($post_id) : '';
+
+        return is_string($permalink) && '' !== $permalink
+            ? [self::normalize_path((string) wp_parse_url($permalink, PHP_URL_PATH))]
+            : [];
+    }
+
     /**
+     * Matches whole path segments without regard to letter case. Rules work
+     * with or without the folder WordPress is installed in.
+     *
+     * @param string[] $paths    Normalized paths.
      * @param string[] $prefixes Configured normalized paths.
      */
-    private static function matches_excluded_path(string $path, array $prefixes): bool
+    private static function matches_excluded_path(array $paths, array $prefixes): bool
     {
-        foreach ($prefixes as $prefix) {
-            if ('/' === $prefix || $path === $prefix || str_starts_with($path, $prefix . '/')) {
-                return true;
+        $lower = static fn (string $value): string => function_exists('mb_strtolower') ? mb_strtolower($value, 'UTF-8') : strtolower($value);
+        $base = $lower(rtrim((string) wp_parse_url(home_url('/'), PHP_URL_PATH), '/'));
+
+        foreach ($paths as $path) {
+            $path = $lower($path);
+            $candidates = [$path];
+
+            if ('' !== $base && str_starts_with($path . '/', $base . '/')) {
+                $candidates[] = '/' . ltrim(substr($path, strlen($base)), '/');
+            }
+
+            foreach ($prefixes as $prefix) {
+                $prefix = $lower($prefix);
+                foreach ($candidates as $candidate) {
+                    if ('/' === $prefix || $candidate === $prefix || str_starts_with($candidate, $prefix . '/')) {
+                        return true;
+                    }
+                }
             }
         }
 
