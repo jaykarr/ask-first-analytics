@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Ask First Analytics
  * Description:       Consent-first Google Analytics 4 for WordPress, with sensitive-page exclusions and no consent vendor.
- * Version:           1.2.1
+ * Version:           1.3.0
  * Requires at least: 6.8
  * Requires PHP:      8.1
  * Author:            Jay Karr
@@ -20,7 +20,7 @@ declare(strict_types=1);
 
 defined('ABSPATH') || exit;
 
-define('ASK_FIRST_ANALYTICS_VERSION', '1.2.1');
+define('ASK_FIRST_ANALYTICS_VERSION', '1.3.0');
 define('ASK_FIRST_ANALYTICS_FILE', __FILE__);
 define('ASK_FIRST_ANALYTICS_DIR', plugin_dir_path(__FILE__));
 define('ASK_FIRST_ANALYTICS_URL', plugin_dir_url(__FILE__));
@@ -32,6 +32,8 @@ require_once ASK_FIRST_ANALYTICS_DIR . 'includes/class-ask-first-analytics-conse
 require_once ASK_FIRST_ANALYTICS_DIR . 'includes/class-ask-first-analytics-content-inventory.php';
 require_once ASK_FIRST_ANALYTICS_DIR . 'includes/class-ask-first-analytics-diagnostics.php';
 require_once ASK_FIRST_ANALYTICS_DIR . 'includes/class-ask-first-analytics-admin-page.php';
+require_once ASK_FIRST_ANALYTICS_DIR . 'includes/class-ask-first-analytics-healthcare.php';
+require_once ASK_FIRST_ANALYTICS_DIR . 'includes/class-ask-first-analytics-verification.php';
 
 /**
  * Coordinates the plugin's public hooks and UI.
@@ -59,6 +61,10 @@ final class Ask_First_Analytics_Plugin
         Ask_First_Analytics_Content_Inventory::register_hooks();
         Ask_First_Analytics_Diagnostics::register_hooks();
         Ask_First_Analytics_Admin_Page::register_hooks();
+        Ask_First_Analytics_Healthcare::register_hooks();
+        Ask_First_Analytics_Verification::register_hooks();
+        add_action('init', [Ask_First_Analytics_Consent_Revision::class, 'ensure_metadata'], 1);
+        add_filter('wp_headers', [self::class, 'privacy_headers']);
         self::register_wp_consent_api();
 
         add_action('init', [self::class, 'register_shortcode']);
@@ -82,6 +88,17 @@ final class Ask_First_Analytics_Plugin
 
         add_action('wp_footer', [self::class, 'render_component'], $footer_priority);
         add_action('wp_footer', [self::class, 'render_fallback_control'], 1000);
+    }
+
+    /** Browser-generated request headers must not disclose the document URL. */
+    public static function privacy_headers(array $headers): array
+    {
+        if (! empty(Ask_First_Analytics_Settings::get_stored_settings()['healthcare_mode'])) {
+            $headers['Referrer-Policy'] = 'no-referrer';
+            $headers['Cache-Control'] = 'private, no-store, max-age=0';
+            $headers['Vary'] = isset($headers['Vary']) ? $headers['Vary'] . ', Cookie' : 'Cookie';
+        }
+        return $headers;
     }
 
     /**
@@ -205,23 +222,42 @@ final class Ask_First_Analytics_Plugin
         $site_name = (string) $settings['site_name'];
         $privacy_url = (string) $settings['privacy_policy_url'];
         $description = (string) $settings['banner_description'];
+        $grant_label = '' !== (string) $settings['grant_button_label']
+            ? (string) $settings['grant_button_label']
+            : __('Allow analytics', 'ask-first-analytics');
+        $deny_label  = '' !== (string) $settings['deny_button_label']
+            ? (string) $settings['deny_button_label']
+            : __('Continue without analytics', 'ask-first-analytics');
         $prompt_variant = (string) $settings['prompt_variant'];
 
         if ('' === $description) {
-            $description = self::wp_consent_api_active()
-                ? sprintf(
-                    /* translators: %s: Site name. */
-                    __('%s uses optional website analytics to understand general site use and improve experience. Analytics is not required to use the site.', 'ask-first-analytics'),
-                    $site_name
-                )
-                : sprintf(
+            $description = sprintf(
                     /* translators: %s: Site name. */
                     __('%s uses optional Google Analytics to understand general website use and improve the site. Analytics is not required to use the site.', 'ask-first-analytics'),
                     $site_name
                 );
         }
 
+        $sensitive_context = false;
+        foreach ((array) $decision['reasons'] as $reason) {
+            if (in_array($reason, ['logged_in_user', 'sensitive_post_meta', 'excluded_page_id', 'excluded_path',
+                'excluded_post_type', 'sensitive_block', 'site_filter'], true)
+                || (str_starts_with($reason, 'healthcare_') && ! in_array($reason, [
+                    'healthcare_page_review_required', 'healthcare_unreviewed_route', 'healthcare_verification_required',
+                ], true))) {
+                $sensitive_context = true;
+            }
+        }
         $config = [
+            'pluginVersion'      => ASK_FIRST_ANALYTICS_VERSION,
+            'reviewContextHash'  => ! empty($settings['healthcare_mode']) ? Ask_First_Analytics_Verification::context_hash($settings) : '',
+            'environment'        => function_exists('wp_get_environment_type') ? wp_get_environment_type() : 'production',
+            'qualificationMode'  => Ask_First_Analytics_Verification::qualification_mode(),
+            'healthcareMode'     => ! empty($settings['healthcare_mode']),
+            'siteBasePath'       => rtrim((string) wp_parse_url(home_url('/'), PHP_URL_PATH), '/') . '/',
+            'approvedPage'       => ! empty($settings['healthcare_mode']) && $decision['allowed']
+                ? Ask_First_Analytics_Healthcare::payload((int) get_queried_object_id()) : null,
+            'sensitiveContext'   => ! empty($settings['healthcare_mode']) && $sensitive_context,
             'storageKey'         => 'ask_first_analytics_consent',
             'consentVersion'     => (int) $settings['consent_version'],
             'measurementId'      => (string) $settings['measurement_id'],
@@ -251,7 +287,10 @@ final class Ask_First_Analytics_Plugin
          * @param array<string, mixed> $settings Effective plugin settings.
          * @param array<string, mixed> $decision Current page policy decision.
          */
-        $config = (array) apply_filters('ask_first_analytics_consent_config', $config, $settings, $decision);
+        $baseline = $config;
+        $config = Ask_First_Analytics_Verification::protect_config(
+            (array) apply_filters('ask_first_analytics_consent_config', $config, $settings, $decision), $baseline
+        );
 
         ?>
         <div
@@ -306,20 +345,20 @@ final class Ask_First_Analytics_Plugin
                             type="button"
                             data-afa-action="deny"
                         >
-                            <?php esc_html_e('Continue without analytics', 'ask-first-analytics'); ?>
+                            <?php echo esc_html($deny_label); ?>
                         </button>
                         <button
                             class="ask-first-analytics-button ask-first-analytics-button--decision"
                             type="button"
                             data-afa-action="grant"
                         >
-                            <?php esc_html_e('Allow analytics', 'ask-first-analytics'); ?>
+                            <?php echo esc_html($grant_label); ?>
                         </button>
                     </div>
                 </div>
             </section>
 
-            <section
+            <dialog
                 class="ask-first-analytics-panel ask-first-analytics-preferences"
                 id="ask-first-analytics-preferences"
                 data-afa-component="preferences"
@@ -379,7 +418,13 @@ final class Ask_First_Analytics_Plugin
                         </a>
                     <?php endif; ?>
                 </form>
-            </section>
+                <p
+                    class="ask-first-analytics-status"
+                    data-afa-preferences-status
+                    aria-live="polite"
+                    aria-atomic="true"
+                ></p>
+            </dialog>
 
             <p
                 class="ask-first-analytics-status"

@@ -53,9 +53,11 @@ function afa_assert(bool $condition, string $message, mixed $actual = null): voi
 }
 
 $contract = [
-    'consent_contract_revision' => 1,
+    'consent_contract_revision' => 2,
     'measurement_id' => 'G-ORIGINAL',
     'banner_description' => '',
+    'grant_button_label' => '',
+    'deny_button_label'  => '',
     'privacy_policy_url' => 'https://site.test/privacy/',
     'exclude_logged_in' => true,
     'excluded_page_ids' => [10],

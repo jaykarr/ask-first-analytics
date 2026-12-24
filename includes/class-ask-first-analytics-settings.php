@@ -40,9 +40,10 @@ final class Ask_First_Analytics_Settings
     {
         $defaults = [
             'enabled'                => false,
+            'healthcare_mode'        => true,
             'measurement_id'         => '',
             'consent_version'        => 1,
-            'consent_contract_revision' => 1,
+            'consent_contract_revision' => 2,
             'consent_contract_hash'  => '',
             'consent_revision_updated_at' => '',
             'consent_revision_reason'=> '',
@@ -56,6 +57,8 @@ final class Ask_First_Analytics_Settings
             'exclude_logged_in'      => true,
             'sensitive_block_names'  => [],
             'banner_description'     => '',
+            'grant_button_label'     => '',
+            'deny_button_label'      => '',
             'prompt_variant'         => 'banner',
             'fallback_position'      => 'bottom-right',
             'debug'                  => false,
@@ -71,7 +74,11 @@ final class Ask_First_Analytics_Settings
          *
          * @param array<string, mixed> $defaults Default settings array.
          */
-        return (array) apply_filters('ask_first_analytics_settings_defaults', $defaults);
+        $defaults = (array) apply_filters('ask_first_analytics_settings_defaults', $defaults);
+        // Missing saved mode always migrates to restricted collection.
+        $defaults['healthcare_mode'] = true;
+
+        return $defaults;
     }
 
     /**
@@ -90,6 +97,7 @@ final class Ask_First_Analytics_Settings
         $settings = array_merge(self::defaults(), $stored);
 
         $settings['enabled'] = ! empty($settings['enabled']);
+        $settings['healthcare_mode'] = ! array_key_exists('healthcare_mode', $stored) || ! empty($stored['healthcare_mode']);
         $settings['measurement_id'] = self::normalize_measurement_id((string) ($settings['measurement_id'] ?? ''));
         $settings['consent_version'] = max(1, absint($settings['consent_version'] ?? 1));
         $settings['consent_contract_revision'] = max(1, absint($settings['consent_contract_revision'] ?? 1));
@@ -108,6 +116,8 @@ final class Ask_First_Analytics_Settings
         $settings['exclude_logged_in'] = ! empty($settings['exclude_logged_in']);
         $settings['sensitive_block_names'] = self::block_name_list($settings['sensitive_block_names'] ?? []);
         $settings['banner_description'] = sanitize_text_field((string) ($settings['banner_description'] ?? ''));
+        $settings['grant_button_label'] = sanitize_text_field((string) ($settings['grant_button_label'] ?? ''));
+        $settings['deny_button_label'] = sanitize_text_field((string) ($settings['deny_button_label'] ?? ''));
         $settings['prompt_variant'] = self::allowed_value(
             (string) ($settings['prompt_variant'] ?? 'banner'),
             ['banner', 'card', 'card-left', 'card-center', 'card-right', 'corner'],
@@ -287,6 +297,7 @@ final class Ask_First_Analytics_Settings
 
         $sanitized = [
             'enabled'                => ! empty($input['enabled']),
+            'healthcare_mode'        => ! empty($input['healthcare_mode']),
             'measurement_id'         => $measurement_id,
             'consent_version'        => max(1, absint($previous['consent_version'] ?? 1)),
             'consent_contract_revision' => max(1, absint($previous['consent_contract_revision'] ?? Ask_First_Analytics_Consent_Revision::CONTRACT_REVISION)),
@@ -305,6 +316,8 @@ final class Ask_First_Analytics_Settings
             'exclude_logged_in'      => ! empty($input['exclude_logged_in']),
             'sensitive_block_names'  => $block_names,
             'banner_description'     => sanitize_text_field((string) ($input['banner_description'] ?? '')),
+            'grant_button_label'     => sanitize_text_field((string) ($input['grant_button_label'] ?? '')),
+            'deny_button_label'      => sanitize_text_field((string) ($input['deny_button_label'] ?? '')),
             'prompt_variant'         => self::allowed_value(
                 (string) ($input['prompt_variant'] ?? 'banner'),
                 ['banner', 'card', 'card-left', 'card-center', 'card-right', 'corner'],

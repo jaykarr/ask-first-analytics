@@ -88,6 +88,12 @@ final class Ask_First_Analytics_Page_Meta
         <p>
             <?php esc_html_e('Analytics stays off on this content even when a visitor previously allowed it.', 'ask-first-analytics'); ?>
         </p>
+        <?php if (class_exists('Ask_First_Analytics_Healthcare') && ! empty(Ask_First_Analytics_Settings::get_stored_settings()['healthcare_mode'])) : ?>
+            <p><strong><?php esc_html_e('Restricted healthcare review:', 'ask-first-analytics'); ?></strong>
+                <?php echo esc_html(Ask_First_Analytics_Healthcare::review_for_post($post->ID)['status']); ?>
+            </p>
+            <p><?php esc_html_e('Approve eligible public pages in Settings → Analytics Privacy. Changes to content or templates require another review.', 'ask-first-analytics'); ?></p>
+        <?php endif; ?>
         <?php
     }
 

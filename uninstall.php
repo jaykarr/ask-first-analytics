@@ -15,8 +15,10 @@ defined('WP_UNINSTALL_PLUGIN') || exit;
 $ask_first_analytics_delete_site_data = static function (): void {
     delete_option('ask_first_analytics_settings');
     delete_option('ask_first_analytics_diagnostics');
+    delete_option('ask_first_analytics_verification');
     delete_post_meta_by_key('_ask_first_analytics_sensitive');
     delete_post_meta_by_key('_ask_first_analytics_reviewed');
+    delete_post_meta_by_key('_ask_first_analytics_healthcare_review');
 };
 
 if (is_multisite()) {

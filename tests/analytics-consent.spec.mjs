@@ -23,28 +23,51 @@ function harness({
   available = true,
   version = 1,
   promptVariant = 'banner',
-  themeCss = ''
+  omitPromptVariant = false,
+  themeCss = '',
+  healthcareMode = false,
+  omitHealthcareFields = false,
+  approvedPage = { page_title: 'Public page 7', page_location: 'https://site.test/analytics/page-7/', page_referrer: '' },
+  sensitiveContext = false,
+  wpConsentApiActive = false,
+  siteBasePath = '/',
+  policyVersion = '',
+  direction = 'ltr',
+  fallbackPosition = '',
+  promptDescription = 'Optional analytics helps improve this site.',
+  denyLabel = 'Continue without analytics',
+  grantLabel = 'Allow analytics',
+  unavailableNotice = 'Analytics unavailable'
 } = {}) {
+  const html = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+  const launcher = '<button class="ask-first-analytics-launcher" type="button" data-afa-component="launcher" data-afa-part="launcher" data-afa-action="open-preferences" aria-controls="ask-first-analytics-preferences" aria-haspopup="dialog">Privacy choices</button>';
   const config = JSON.stringify({
     storageKey: 'ask_first_analytics_consent',
     consentVersion: version,
     measurementId: 'G-TEST123',
     analyticsAllowed: allowed,
     serviceAvailable: available,
-    promptVariant,
+    healthcareMode: omitHealthcareFields ? undefined : healthcareMode,
+    approvedPage: omitHealthcareFields ? undefined : approvedPage,
+    sensitiveContext,
+    wpConsentApiActive,
+    siteBasePath,
+    policyVersion,
+    promptVariant: omitPromptVariant ? undefined : promptVariant,
     privacyPolicyUrl: 'https://site.test/privacy/',
     storageErrorNotice: 'Storage error',
     savedNotice: 'Choice saved',
     withdrawnNotice: 'Analytics off',
     sensitiveNotice: 'Saved; sensitive page',
-    unavailableNotice: 'Analytics unavailable'
+    unavailableNotice
   }).replaceAll('<', '\\u003c');
 
   return `<!doctype html>
-<html lang="en">
+<html lang="en" dir="${html(direction)}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  ${healthcareMode ? '<meta name="referrer" content="no-referrer">' : ''}
   <title>Test page</title>
   <style>${themeCss}\n${consentCss}</style>
 </head>
@@ -53,44 +76,46 @@ function harness({
     <h1>Consent test</h1>
     <form><label>Email <input type="email" name="email"></label><button type="submit">Primary page action</button></form>
   </main>
-  <button class="ask-first-analytics-launcher" type="button" data-afa-component="launcher" data-afa-action="open-preferences">Privacy choices</button>
+  ${fallbackPosition ? '' : launcher}
   <div id="ask-first-analytics" class="ask-first-analytics-root ask-first-analytics-root--prompt-${promptVariant}" data-analytics-allowed="${allowed}" data-prompt-variant="${promptVariant}">
     <script id="ask-first-analytics-config" type="application/json">${config}</script>
     <section class="ask-first-analytics-panel ask-first-analytics-prompt" data-afa-component="prompt" aria-labelledby="afa-title" hidden>
       <div class="ask-first-analytics-panel__content">
         <h2 id="afa-title" class="ask-first-analytics-panel__title" data-afa-part="title">Your privacy choices</h2>
-        <p class="ask-first-analytics-panel__description" data-afa-part="description">Optional analytics helps improve this site.</p>
+        <p class="ask-first-analytics-panel__description" data-afa-part="description">${html(promptDescription)}</p>
         <a class="ask-first-analytics-policy-link" data-afa-part="policy" href="/privacy/">Learn about website privacy</a>
         <div class="ask-first-analytics-panel__actions" data-afa-part="actions">
-          <button class="ask-first-analytics-button ask-first-analytics-button--decision" type="button" data-afa-action="deny">Continue without analytics</button>
-          <button class="ask-first-analytics-button ask-first-analytics-button--decision" type="button" data-afa-action="grant">Allow analytics</button>
+          <button class="ask-first-analytics-button ask-first-analytics-button--decision" type="button" data-afa-action="deny">${html(denyLabel)}</button>
+          <button class="ask-first-analytics-button ask-first-analytics-button--decision" type="button" data-afa-action="grant">${html(grantLabel)}</button>
         </div>
       </div>
     </section>
-    <section class="ask-first-analytics-panel ask-first-analytics-preferences" data-afa-component="preferences" role="dialog" aria-modal="false" aria-labelledby="afa-preferences-title" hidden>
+    <dialog class="ask-first-analytics-panel ask-first-analytics-preferences" id="ask-first-analytics-preferences" data-afa-component="preferences" aria-modal="true" aria-labelledby="afa-preferences-title" hidden>
       <form class="ask-first-analytics-panel__content" data-afa-preferences>
-        <h2 id="afa-preferences-title" class="ask-first-analytics-panel__title">Privacy choices</h2>
-        <fieldset class="ask-first-analytics-choice">
+        <h2 id="afa-preferences-title" class="ask-first-analytics-panel__title" data-afa-part="title">Privacy choices</h2>
+        <fieldset class="ask-first-analytics-choice" data-afa-part="choice">
           <legend>Optional analytics</legend>
           <label class="ask-first-analytics-choice__option"><input type="radio" name="analytics" value="granted"><span>On</span></label>
           <label class="ask-first-analytics-choice__option"><input type="radio" name="analytics" value="denied"><span>Off</span></label>
         </fieldset>
-        <p data-afa-unavailable hidden>Analytics unavailable</p>
+        <p class="ask-first-analytics-unavailable" data-afa-unavailable hidden>${html(unavailableNotice)}</p>
         <div class="ask-first-analytics-panel__actions">
           <button class="ask-first-analytics-button" type="submit" data-afa-action="save">Save choice</button>
           <button class="ask-first-analytics-button ask-first-analytics-button--secondary" type="button" data-afa-action="cancel">Cancel</button>
         </div>
-        <a class="ask-first-analytics-policy-link" href="/privacy/">Website Privacy Policy</a>
+        <a class="ask-first-analytics-policy-link" data-afa-part="policy" href="/privacy/">Website Privacy Policy</a>
       </form>
-    </section>
+      <p class="ask-first-analytics-status" data-afa-preferences-status aria-live="polite" aria-atomic="true"></p>
+    </dialog>
     <p class="ask-first-analytics-status" data-afa-part="status" aria-live="polite" aria-atomic="true"></p>
   </div>
+  ${fallbackPosition ? `<div class="ask-first-analytics-fallback ask-first-analytics-fallback--${html(fallbackPosition)}">${launcher}</div>` : ''}
   <script>${consentJs}</script>
 </body>
 </html>`;
 }
 
-async function openHarness(page, options = {}) {
+async function openHarness(page, options = {}, url = 'https://site.test/allowed/?private=secret#fragment') {
   const requests = [];
 
   page.on('request', request => {
@@ -104,7 +129,7 @@ async function openHarness(page, options = {}) {
     }
   });
 
-  await page.route('https://site.test/**', route => {
+  await page.route(/^https:\/\/(?:[a-z0-9-]+\.)?site\.test\//, route => {
     route.fulfill({
       status: 200,
       contentType: 'text/html',
@@ -125,9 +150,294 @@ async function openHarness(page, options = {}) {
     route.fulfill({ status: 204, body: '' });
   });
 
-  await page.goto('https://site.test/allowed/?private=secret#fragment');
+  await page.goto(url);
   return requests;
 }
+
+async function expectContainedPanel(page, panel) {
+  const viewport = page.viewportSize();
+  await expect(panel).toBeVisible();
+  const box = await panel.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(-1);
+  expect(box.y).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+  expect(await panel.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+}
+
+async function expectReachableControl(control) {
+  await expect(control).toBeVisible();
+  const box = await control.boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await control.scrollIntoViewIfNeeded();
+  expect(await control.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  })).toBe(true);
+}
+
+test.describe('Rendered consent controls', () => {
+  const viewports = [
+    { width: 320, height: 640 },
+    { width: 390, height: 844 },
+    { width: 768, height: 1024 },
+    { width: 1280, height: 800 },
+    { width: 844, height: 320 }
+  ];
+  const longLabels = {
+    promptDescription: 'Optional analytics helps improve this website. Your choice applies to this browser and you can change it at any time. Information: https://example.test/website-privacy-and-optional-analytics-information',
+    denyLabel: 'Continue using this website without optional analytics',
+    grantLabel: 'Allow optional website analytics for this browser'
+  };
+
+  test('a filtered config without a prompt variant retains banner reservation', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await openHarness(page, { omitPromptVariant: true, fallbackPosition: 'bottom-right' });
+    await expect(page.locator('[data-afa-component="prompt"]')).toBeVisible();
+    await expect(page.locator('html')).toHaveClass(/ask-first-analytics-prompt-visible/);
+    await expect(page.locator('.ask-first-analytics-fallback')).toBeHidden();
+    await page.locator('[data-afa-action="deny"]').click();
+    await expect(page.getByRole('button', { name: 'Privacy choices' })).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+
+  test('a preference storage failure announces inside the open modal and keeps analytics off', async ({ context, page }) => {
+    await context.addInitScript(() => {
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (...args) {
+        if (this === localStorage) throw new DOMException('Blocked', 'SecurityError');
+        return setItem.apply(this, args);
+      };
+    });
+    const requests = await openHarness(page);
+    await page.getByRole('button', { name: 'Privacy choices' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('radio', { name: 'On', exact: true }).check();
+    await dialog.getByRole('button', { name: 'Save choice' }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('[data-afa-preferences-status]')).toHaveText('Storage error');
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getEffectiveState())).toBe('denied');
+    expect(requests).toEqual([]);
+  });
+
+  test('a failed preference save stops a previously loaded tag and cannot revive its stale grant', async ({ context, page }) => {
+    const requests = await openHarness(page, { healthcareMode: true });
+    await page.getByRole('button', { name: 'Allow analytics' }).click();
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await context.addCookies([{ name: '_ga', value: 'GA1.1.123.456', domain: 'site.test', path: '/' }]);
+    await page.getByRole('button', { name: 'Privacy choices' }).click();
+    await expect(page.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
+    await page.evaluate(() => {
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (...args) {
+        if (this === localStorage) throw new DOMException('Blocked', 'SecurityError');
+        return setItem.apply(this, args);
+      };
+    });
+    await page.getByRole('button', { name: 'Save choice' }).click();
+    await waitForDenied(page);
+    expect(await page.evaluate(() => window['ga-disable-G-TEST123'])).toBe(true);
+    await expect(page.locator('script[data-ask-first-analytics]')).toHaveCount(0);
+    expect((await context.cookies()).some(cookie => cookie.name === '_ga')).toBe(false);
+    expect(await page.evaluate(() => localStorage.getItem('ask_first_analytics_consent'))).toBeNull();
+    await page.reload();
+    await waitForDenied(page);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
+    await expect(page.locator('script[data-ask-first-analytics]')).toHaveCount(0);
+    expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+  });
+
+  test('a failed save with all storage changes blocked stops the tag without an unsafe reload', async ({ page }) => {
+    const requests = await openHarness(page, { healthcareMode: true });
+    await page.getByRole('button', { name: 'Allow analytics' }).click();
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await page.getByRole('button', { name: 'Privacy choices' }).click();
+    let navigations = 0;
+    page.on('framenavigated', frame => {
+      if (frame === page.mainFrame()) navigations += 1;
+    });
+    await page.evaluate(() => {
+      Storage.prototype.setItem = function () { throw new DOMException('Blocked', 'SecurityError'); };
+      Storage.prototype.removeItem = function () { throw new DOMException('Blocked', 'SecurityError'); };
+    });
+    await page.getByRole('button', { name: 'Save choice' }).click();
+    await waitForDenied(page);
+    expect(await page.evaluate(() => window['ga-disable-G-TEST123'])).toBe(true);
+    await expect(page.locator('script[data-ask-first-analytics]')).toHaveCount(0);
+    await expect(page.getByRole('dialog').locator('[data-afa-preferences-status]')).toHaveText('Storage error');
+    await page.waitForTimeout(100);
+    expect(navigations).toBe(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ask_first_analytics_consent')).analytics)).toBe('granted');
+    expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+  });
+
+  for (const variant of ['banner', 'card-left', 'card-center', 'card-right']) {
+    for (const viewport of viewports) {
+      test(`${variant} ${viewport.width}x${viewport.height} keeps long-copy decisions reachable`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        const requests = await openHarness(page, { ...longLabels, promptVariant: variant, fallbackPosition: 'bottom-right' });
+        const prompt = page.locator('[data-afa-component="prompt"]');
+        const deny = prompt.locator('[data-afa-action="deny"]');
+        const grant = prompt.locator('[data-afa-action="grant"]');
+        await expectContainedPanel(page, prompt);
+        await expect(page.locator('.ask-first-analytics-fallback')).toBeHidden();
+        await expectReachableControl(deny);
+        await expectReachableControl(grant);
+        const [denyBox, grantBox] = await Promise.all([deny.boundingBox(), grant.boundingBox()]);
+        expect(Math.abs(denyBox.width - grantBox.width)).toBeLessThan(2);
+        expect(Math.abs(denyBox.height - grantBox.height)).toBeLessThan(2);
+        await deny.click();
+        await expect(prompt).toBeHidden();
+        const launcher = page.getByRole('button', { name: 'Privacy choices' });
+        await expect(launcher).toBeFocused();
+        await expectReachableControl(launcher);
+        await launcher.click();
+        const preferences = page.getByRole('dialog');
+        await expectContainedPanel(page, preferences);
+        await expect(page.locator('.ask-first-analytics-fallback')).toBeHidden();
+        await expectReachableControl(preferences.locator('.ask-first-analytics-choice__option').first());
+        await expectReachableControl(preferences.locator('.ask-first-analytics-choice__option').last());
+        await expectReachableControl(preferences.getByRole('button', { name: 'Save choice' }));
+        await expectReachableControl(preferences.getByRole('button', { name: 'Cancel' }));
+        await preferences.getByRole('button', { name: 'Cancel' }).click();
+        await expect(launcher).toBeFocused();
+        expect(requests).toEqual([]);
+      });
+    }
+  }
+
+  for (const variant of ['banner', 'card-left', 'card-center', 'card-right']) {
+    test(`${variant} RTL remains inside the phone viewport`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await openHarness(page, { promptVariant: variant, direction: 'rtl', fallbackPosition: 'bottom-left' });
+      const prompt = page.locator('[data-afa-component="prompt"]');
+      await expectContainedPanel(page, prompt);
+      await expectReachableControl(prompt.locator('[data-afa-action="deny"]'));
+      await expectReachableControl(prompt.locator('[data-afa-action="grant"]'));
+      await prompt.locator('[data-afa-action="deny"]').click();
+      await page.getByRole('button', { name: 'Privacy choices' }).click();
+      await expectContainedPanel(page, page.getByRole('dialog'));
+    });
+  }
+
+  for (const width of [320, 1280]) {
+    test(`${width}px dismissing the prompt puts an inline footer launcher in view`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await openHarness(page);
+      const launcher = page.getByRole('button', { name: 'Privacy choices' });
+      const initialBox = await launcher.boundingBox();
+      expect(initialBox.y).toBeGreaterThanOrEqual(page.viewportSize().height);
+      await page.locator('[data-afa-action="deny"]').focus();
+      await page.keyboard.press('Enter');
+      await expect(launcher).toBeFocused();
+      const box = await launcher.boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
+    });
+
+    test(`${width}px enlarged prompt text keeps both choices reachable`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await openHarness(page, { ...longLabels, themeCss: 'html { font-size: 200%; }', fallbackPosition: 'bottom-right' });
+      const prompt = page.locator('[data-afa-component="prompt"]');
+      await expectContainedPanel(page, prompt);
+      await expectReachableControl(prompt.locator('[data-afa-action="deny"]'));
+      await expectReachableControl(prompt.locator('[data-afa-action="grant"]'));
+    });
+
+    test(`${width}px preferences contain keyboard and pointer focus, then restore the opener`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await openHarness(page);
+      const launcher = page.getByRole('button', { name: 'Privacy choices' });
+      await launcher.click();
+      const dialog = page.getByRole('dialog');
+      const off = dialog.getByRole('radio', { name: 'Off', exact: true });
+      await expect(off).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(dialog.getByRole('link', { name: 'Website Privacy Policy' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(off).toBeFocused();
+      await off.press('ArrowLeft');
+      await expect(dialog.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
+      await page.keyboard.press('Shift+Tab');
+      await expect(dialog.getByRole('link', { name: 'Website Privacy Policy' })).toBeFocused();
+      for (let count = 0; count < 8; count += 1) {
+        await page.keyboard.press('Tab');
+        expect(await dialog.evaluate(element => element.contains(document.activeElement))).toBe(true);
+      }
+      await page.getByRole('button', { name: 'Primary page action' }).evaluate(element => element.focus());
+      expect(await dialog.evaluate(element => element.contains(document.activeElement))).toBe(true);
+      await page.evaluate(() => window.AskFirstAnalytics.openPreferences());
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(launcher).toBeFocused();
+      await launcher.click();
+      await dialog.getByRole('radio', { name: 'Off', exact: true }).check();
+      await dialog.getByRole('button', { name: 'Save choice' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(launcher).toBeFocused();
+      expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('denied');
+    });
+
+    test(`${width}px unavailable preferences and enlarged text remain usable`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 320 });
+      await openHarness(page, {
+        available: false,
+        themeCss: 'html { font-size: 200%; }',
+        unavailableNotice: 'Optional analytics is currently unavailable on this website. Your existing choice is saved and analytics will remain off.'
+      });
+      const launcher = page.getByRole('button', { name: 'Privacy choices' });
+      await launcher.click();
+      const dialog = page.getByRole('dialog');
+      const cancel = dialog.getByRole('button', { name: 'Cancel' });
+      await expectContainedPanel(page, dialog);
+      await expect(dialog.getByRole('radio', { name: 'On', exact: true })).toBeDisabled();
+      await expect(dialog.getByRole('button', { name: 'Save choice' })).toBeDisabled();
+      await expect(cancel).toBeFocused();
+      await expect(dialog.locator('[data-afa-preferences-status]')).toContainText('currently unavailable');
+      await page.keyboard.press('Shift+Tab');
+      await expect(dialog.getByRole('link', { name: 'Website Privacy Policy' })).toBeFocused();
+      await expectReachableControl(cancel);
+      const results = await new AxeBuilder({ page }).include('#ask-first-analytics').analyze();
+      expect(results.violations.filter(violation => ['serious', 'critical'].includes(violation.impact))).toEqual([]);
+      await cancel.click();
+      await expect(launcher).toBeFocused();
+    });
+  }
+});
+
+test.describe('Touch consent controls', () => {
+  test.use({ isMobile: true, hasTouch: true });
+
+  for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 320 }]) {
+    test(`${viewport.width}x${viewport.height} supports tapping a decision and changing the saved choice`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const requests = await openHarness(page, { fallbackPosition: 'bottom-right', allowed: false });
+      const prompt = page.locator('[data-afa-component="prompt"]');
+      await expectContainedPanel(page, prompt);
+      await prompt.locator('[data-afa-action="deny"]').tap();
+      await expect(prompt).toBeHidden();
+      const launcher = page.getByRole('button', { name: 'Privacy choices' });
+      await expectReachableControl(launcher);
+      await launcher.tap();
+      const dialog = page.getByRole('dialog');
+      await expectContainedPanel(page, dialog);
+      await dialog.getByRole('radio', { name: 'On', exact: true }).tap();
+      await dialog.getByRole('button', { name: 'Save choice' }).tap();
+      await expect(dialog).toBeHidden();
+      expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('granted');
+      await launcher.tap();
+      await dialog.getByRole('radio', { name: 'Off', exact: true }).tap();
+      await dialog.getByRole('button', { name: 'Save choice' }).tap();
+      await expect(dialog).toBeHidden();
+      await expect(launcher).toBeFocused();
+      expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('denied');
+      expect(requests).toEqual([]);
+    });
+  }
+});
 
 test.describe('Ask First Analytics', () => {
   test('component CSS is layered with only deliberate safeguards armored', async () => {
@@ -405,5 +715,331 @@ test.describe('Ask First Analytics', () => {
       );
       expect(serious).toEqual([]);
     });
+  });
+});
+
+async function storeGrant(context) {
+  await context.addInitScript(value => {
+    if (!localStorage.getItem('ask_first_analytics_consent')) {
+      localStorage.setItem('ask_first_analytics_consent', value);
+    }
+  }, record('granted'));
+}
+
+async function installWpConsentApi(context) {
+  await context.addInitScript(() => {
+    window.__wpConsent = [];
+    window.wp_set_consent = (category, value) => {
+      window.__wpConsent.push([category, value]);
+      document.dispatchEvent(new CustomEvent('wp_listen_for_consent_change', {
+        detail: { [category]: value }
+      }));
+    };
+  });
+}
+
+async function waitForDenied(page) {
+  await expect.poll(() => page.evaluate(() => window.AskFirstAnalytics?.getEffectiveState()).catch(() => null))
+    .toBe('denied');
+}
+
+test.describe('Restricted healthcare collection', () => {
+  test('sets neutral defaults before config, session cookies and no advertising', async ({ page }) => {
+    const requests = await openHarness(page, { healthcareMode: true });
+    await page.evaluate(() => {
+      document.title = 'Synthetic patient PATIENT-CANARY and appointment 123';
+      Object.defineProperty(document, 'referrer', { value: 'https://portal.test/patient/PATIENT-CANARY' });
+    });
+    await page.getByRole('button', { name: 'Allow analytics' }).click();
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    const commands = await page.evaluate(() => window.__askFirstAnalyticsMockCommands);
+    const safePage = {
+      page_title: 'Public page 7',
+      page_location: 'https://site.test/analytics/page-7/',
+      page_referrer: ''
+    };
+    const configIndex = commands.findIndex(command => command[0] === 'config');
+    const defaultsIndex = commands.findIndex(command => command[0] === 'set');
+    expect(defaultsIndex).toBeLessThan(configIndex);
+    expect(commands[defaultsIndex][1]).toEqual(safePage);
+    expect(commands[configIndex][2]).toMatchObject({
+      ...safePage,
+      send_page_view: false,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+      cookie_domain: 'none',
+      cookie_expires: 0,
+      cookie_update: false
+    });
+    for (const command of commands.filter(command => command[0] === 'consent')) {
+      expect(command[2]).toMatchObject({ ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+    }
+    expect(await page.locator('script[data-ask-first-analytics]').getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(requests.join('\n')).not.toMatch(/PATIENT-CANARY|private|secret|fragment|portal/);
+    const collection = new URL(requests.find(url => url.includes('/g/collect')));
+    expect(collection.searchParams.get('dl')).toBe(safePage.page_location);
+    expect(collection.searchParams.get('dt')).toBe(safePage.page_title);
+    expect(collection.searchParams.has('dr')).toBe(false);
+  });
+
+  test('stale cached config without healthcare fields cannot revive an old grant', async ({ context, page }) => {
+    await storeGrant(context);
+    const requests = await openHarness(page, { omitHealthcareFields: true });
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('granted');
+    await waitForDenied(page);
+    expect(requests).toEqual([]);
+  });
+
+  test('WordPress installation subdirectory has a neutral canonical payload', async ({ page }) => {
+    const requests = await openHarness(page, {
+      healthcareMode: true,
+      siteBasePath: '/wordpress/',
+      approvedPage: { page_title: 'Public page 7', page_location: 'https://site.test/wordpress/analytics/page-7/', page_referrer: '' }
+    }, 'https://site.test/wordpress/allowed/');
+    await page.getByRole('button', { name: 'Allow analytics' }).click();
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    expect(new URL(requests.find(url => url.includes('/g/collect'))).searchParams.get('dl'))
+      .toBe('https://site.test/wordpress/analytics/page-7/');
+  });
+
+  for (const [name, approvedPage] of [
+    ['missing metadata', null],
+    ['raw title', { page_title: 'PATIENT-CANARY', page_location: 'https://site.test/analytics/page-7/', page_referrer: '' }],
+    ['raw route', { page_title: 'Public page 7', page_location: 'https://site.test/patient/PATIENT-CANARY/', page_referrer: '' }],
+    ['query', { page_title: 'Public page 7', page_location: 'https://site.test/analytics/page-7/?patient=123', page_referrer: '' }],
+    ['referrer', { page_title: 'Public page 7', page_location: 'https://site.test/analytics/page-7/', page_referrer: 'https://portal.test/' }],
+    ['another origin', { page_title: 'Public page 7', page_location: 'https://portal.test/analytics/page-7/', page_referrer: '' }],
+    ['mismatched page', { page_title: 'Public page 8', page_location: 'https://site.test/analytics/page-7/', page_referrer: '' }]
+  ]) {
+    test(`${name} fails closed despite a saved grant`, async ({ context, page }) => {
+      await storeGrant(context);
+      const requests = await openHarness(page, { healthcareMode: true, approvedPage });
+      await waitForDenied(page);
+      expect(requests).toEqual([]);
+    });
+  }
+
+  test('excluded-page grants never enable either WP statistics category or overwrite preference', async ({ context, page }) => {
+    await installWpConsentApi(context);
+    const requests = await openHarness(page, { healthcareMode: true, allowed: false, wpConsentApiActive: true });
+    await page.getByRole('button', { name: 'Allow analytics' }).click();
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('granted');
+    await waitForDenied(page);
+    expect(await page.evaluate(() => window.__wpConsent.some(([, value]) => value === 'allow'))).toBe(false);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ask_first_analytics_consent')).analytics)).toBe('granted');
+    expect(requests).toEqual([]);
+  });
+
+  test('external WP allow is rejected on an excluded page', async ({ context, page }) => {
+    await installWpConsentApi(context);
+    const requests = await openHarness(page, { healthcareMode: true, allowed: false, wpConsentApiActive: true });
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('wp_listen_for_consent_change', { detail: { statistics: 'allow' } })));
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('unknown');
+    expect(await page.evaluate(() => window.__wpConsent.at(-2))).toEqual(['statistics', 'deny']);
+    expect(requests).toEqual([]);
+  });
+
+  test('eligible external WP allow grants statistics while anonymous remains denied', async ({ context, page }) => {
+    await installWpConsentApi(context);
+    await openHarness(page, { healthcareMode: true, wpConsentApiActive: true });
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('wp_listen_for_consent_change', { detail: { statistics: 'allow' } })));
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('granted');
+    expect(await page.evaluate(() => window.__wpConsent.filter(([category]) => category === 'statistics-anonymous').every(([, value]) => value === 'deny'))).toBe(true);
+  });
+
+  test('patient-context hold survives navigation back to a public page and explicit grant', async ({ context, page }) => {
+    await storeGrant(context);
+    const sensitiveRequests = await openHarness(page, { healthcareMode: true, allowed: false, sensitiveContext: true });
+    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
+    expect(sensitiveRequests).toEqual([]);
+    const publicRequests = await openHarness(page, { healthcareMode: true });
+    await page.getByRole('button', { name: 'Privacy choices' }).click();
+    await page.getByRole('radio', { name: 'On', exact: true }).check();
+    await page.getByRole('button', { name: 'Save choice' }).click();
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getState())).toBe('granted');
+    await waitForDenied(page);
+    expect(publicRequests).toEqual([]);
+  });
+
+  test('suppression API persists a hold and stops all tabs without changing saved grant', async ({ context, page }) => {
+    await storeGrant(context);
+    const requests = await openHarness(page, { healthcareMode: true });
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    const secondPage = await context.newPage();
+    const secondRequests = await openHarness(secondPage, { healthcareMode: true });
+    await secondPage.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await page.evaluate(() => window.AskFirstAnalytics.suppress());
+    await waitForDenied(page);
+    await waitForDenied(secondPage);
+    expect(await secondPage.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
+    expect(await secondPage.evaluate(() => window.AskFirstAnalytics.getState())).toBe('granted');
+    expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+    expect(secondRequests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+  });
+
+  test('withdrawal still cleans up and cannot revive when persistent writes fail', async ({ context, page }) => {
+    await storeGrant(context);
+    await context.addCookies([{ name: '_ga', value: 'GA1.1.123.456', domain: 'site.test', path: '/' }]);
+    const requests = await openHarness(page, { healthcareMode: true });
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await page.evaluate(() => {
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (...args) {
+        if (this === localStorage) throw new DOMException('Blocked', 'SecurityError');
+        return setItem.apply(this, args);
+      };
+    });
+    await page.getByRole('button', { name: 'Privacy choices' }).click();
+    await page.getByRole('radio', { name: 'Off' }).check();
+    await page.getByRole('button', { name: 'Save choice' }).click();
+    await waitForDenied(page);
+    await expect.poll(() => page.evaluate(() => window.AskFirstAnalytics?.getState()).catch(() => null)).toBe('denied');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ask_first_analytics_consent')).analytics)).toBe('granted');
+    expect((await context.cookies()).some(cookie => cookie.name === '_ga')).toBe(false);
+    await page.reload();
+    await waitForDenied(page);
+    expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+  });
+
+  test('withdrawal cancels queued page views while the SDK response is pending', async ({ page }) => {
+    const requests = await openHarness(page, { healthcareMode: true });
+    let release;
+    await page.route('https://www.googletagmanager.com/**', async route => {
+      await new Promise(resolve => { release = resolve; });
+      await route.fulfill({ status: 200, contentType: 'application/javascript', body: mockGtag }).catch(() => {});
+    });
+    await page.getByRole('button', { name: 'Allow analytics' }).click();
+    await expect.poll(() => typeof release).toBe('function');
+    await page.getByRole('button', { name: 'Privacy choices' }).click();
+    await page.getByRole('radio', { name: 'Off' }).check();
+    await page.getByRole('button', { name: 'Save choice' }).click();
+    release();
+    await waitForDenied(page);
+    expect(requests.filter(url => url.includes('/g/collect'))).toEqual([]);
+    expect(await page.evaluate(() => window['ga-disable-G-TEST123'])).toBe(true);
+  });
+
+  test('cross-tab withdrawal stops a previously loaded public tab', async ({ context, page }) => {
+    await storeGrant(context);
+    const requests = await openHarness(page, { healthcareMode: true });
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    const secondPage = await context.newPage();
+    const secondRequests = await openHarness(secondPage, { healthcareMode: true });
+    await secondPage.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await page.getByRole('button', { name: 'Privacy choices' }).click();
+    await page.getByRole('radio', { name: 'Off' }).check();
+    await page.getByRole('button', { name: 'Save choice' }).click();
+    await waitForDenied(secondPage);
+    expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+    expect(secondRequests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+  });
+
+  test('session storage unavailable blocks a stale grant', async ({ context, page }) => {
+    await storeGrant(context);
+    await context.addInitScript(() => {
+      const getItem = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (...args) {
+        if (this === sessionStorage) throw new DOMException('Blocked', 'SecurityError');
+        return getItem.apply(this, args);
+      };
+    });
+    const requests = await openHarness(page, { healthcareMode: true });
+    await waitForDenied(page);
+    expect(requests).toEqual([]);
+  });
+
+  test('an explicit grant can replace a never-loaded denial', async ({ page }) => {
+    const requests = await openHarness(page, { healthcareMode: true });
+    await page.getByRole('button', { name: 'Continue without analytics' }).click();
+    await page.getByRole('button', { name: 'Privacy choices' }).click();
+    await page.getByRole('radio', { name: 'On', exact: true }).check();
+    await page.getByRole('button', { name: 'Save choice' }).click();
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+  });
+
+  test('accessible parent-domain GA cookies are removed in a sensitive context', async ({ context, page }) => {
+    await context.addCookies([{ name: '_ga_TEST123', value: 'GS1.1.123', domain: '.site.test', path: '/' }]);
+    const requests = await openHarness(page, { healthcareMode: true, allowed: false, sensitiveContext: true }, 'https://sub.site.test/patient/');
+    expect((await context.cookies()).some(cookie => cookie.name.startsWith('_ga'))).toBe(false);
+    expect(requests).toEqual([]);
+  });
+
+  for (const [name, change] of [
+    ['history route', () => history.pushState({}, '', '/appointment/PATIENT-CANARY/')],
+    ['query', () => history.replaceState({}, '', '?patient=PATIENT-CANARY')],
+    ['fragment', () => { location.hash = 'PATIENT-CANARY'; }]
+  ]) {
+    test(`${name} change suppresses the loaded tag and survives reload`, async ({ context, page }) => {
+      await storeGrant(context);
+      const requests = await openHarness(page, { healthcareMode: true });
+      await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+      await page.evaluate(change);
+      await waitForDenied(page);
+      await page.reload();
+      expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
+      expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+    });
+  }
+
+  test('restored BFCache documents fail closed against stale server approvals', async ({ context, page }) => {
+    await storeGrant(context);
+    const requests = await openHarness(page, { healthcareMode: true });
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await waitForDenied(page);
+    expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+  });
+
+  test('pageshow rechecks consent version even without a storage event', async ({ context, page }) => {
+    await storeGrant(context);
+    const requests = await openHarness(page, { healthcareMode: true });
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await page.evaluate(value => {
+      localStorage.setItem('ask_first_analytics_consent', value);
+      window.dispatchEvent(new PageTransitionEvent('pageshow'));
+    }, record('granted', 2));
+    await waitForDenied(page);
+    expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+  });
+
+  for (const [name, install] of [
+    ['existing gtag', () => { window.gtag = function () {}; }],
+    ['queued event', () => { window.dataLayer = [['event', 'unsafe', { patient: 'PATIENT-CANARY' }]]; }]
+  ]) {
+    test(`${name} blocks collection before consent synchronization`, async ({ context, page }) => {
+      await storeGrant(context);
+      await installWpConsentApi(context);
+      await context.addInitScript(install);
+      const requests = await openHarness(page, { healthcareMode: true, wpConsentApiActive: true });
+      await waitForDenied(page);
+      expect(await page.evaluate(() => window.__wpConsent.some(([, value]) => value === 'allow'))).toBe(false);
+      expect(requests).toEqual([]);
+    });
+  }
+
+  test('later custom gtag events are refused before their parameters enter the queue', async ({ context, page }) => {
+    await storeGrant(context);
+    const requests = await openHarness(page, { healthcareMode: true });
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await page.evaluate(() => window.gtag('event', 'appointment', { patient: 'PATIENT-CANARY' }));
+    await waitForDenied(page);
+    expect(requests.join('\n')).not.toContain('PATIENT-CANARY');
+    expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+  });
+
+  test('later independent Google tag triggers local suppression', async ({ context, page }) => {
+    await storeGrant(context);
+    await openHarness(page, { healthcareMode: true });
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    await page.evaluate(() => {
+      const script = document.createElement('script');
+      script.dataset.askFirstAnalytics = 'true';
+      script.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-INDEPENDENT';
+      document.head.appendChild(script);
+    });
+    await waitForDenied(page);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.isSuppressed())).toBe(true);
   });
 });
