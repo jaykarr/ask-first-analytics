@@ -63,6 +63,8 @@ final class Ask_First_Analytics_Site_Check
 
     public static function update_status(array $changes): void
     {
+        // A long page check may still hold the status from before another request changed it.
+        wp_cache_delete('alloptions', 'options');
         $status = array_merge(self::status(), $changes);
         update_option(self::STATUS_OPTION, $status, true);
         Ask_First_Analytics_Page_Policy::reset_cache();

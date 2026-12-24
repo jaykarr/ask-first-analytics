@@ -55,10 +55,11 @@
         update();
     });
 
-    // The two checks use the same server state, and one of them reloads the screen.
-    const checkButtons = document.querySelectorAll('[data-afa-page-check] [data-afa-start], [data-afa-browser-check] [data-afa-start]');
-    const available = Array.from(checkButtons).filter((button) => ! button.disabled);
+    // The two checks use the same server state, and one of them reloads the screen, so only one may run.
+    // The buttons arrive disabled, because a click before this script runs would be lost.
+    const available = document.querySelectorAll('[data-afa-start="1"]');
     const lockChecks = (locked) => available.forEach((button) => { button.disabled = locked; });
+    lockChecks(false);
 
     /* Page check: the server works in short batches until it is done. */
 

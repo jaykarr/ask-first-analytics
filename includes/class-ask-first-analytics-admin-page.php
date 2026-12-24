@@ -363,7 +363,7 @@ final class Ask_First_Analytics_Admin_Page
     {
         ?>
         <div class="afa-check" data-afa-page-check data-afa-automatic="<?php echo $automatic ? '1' : '0'; ?>" data-afa-reload="<?php echo $reload ? '1' : '0'; ?>">
-            <button type="button" class="button" data-afa-start><?php esc_html_e('Check my pages now', 'ask-first-analytics'); ?></button>
+            <button type="button" class="button" data-afa-start="1" disabled><?php esc_html_e('Check my pages now', 'ask-first-analytics'); ?></button>
             <span data-afa-progress role="status"></span>
             <noscript><?php esc_html_e('Turn on JavaScript to run checks from this screen.', 'ask-first-analytics'); ?></noscript>
         </div>
@@ -391,7 +391,7 @@ final class Ask_First_Analytics_Admin_Page
             </ul>
         <?php endif; ?>
         <div class="afa-check" data-afa-browser-check>
-            <button type="button" class="button" data-afa-start <?php disabled(! $ready); ?>><?php echo $current && [] !== $record ? esc_html__('Run it again', 'ask-first-analytics') : esc_html__('Run the browser check', 'ask-first-analytics'); ?></button>
+            <button type="button" class="button" data-afa-start="<?php echo $ready ? '1' : '0'; ?>" disabled><?php echo $current && [] !== $record ? esc_html__('Run it again', 'ask-first-analytics') : esc_html__('Run the browser check', 'ask-first-analytics'); ?></button>
             <span data-afa-progress role="status"><?php echo $ready ? '' : esc_html__('Available once the page check is clear.', 'ask-first-analytics'); ?></span>
             <div data-afa-frame></div>
         </div>

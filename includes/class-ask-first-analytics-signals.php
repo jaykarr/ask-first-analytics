@@ -240,8 +240,10 @@ final class Ask_First_Analytics_Signals
     {
         $findings = [];
         $path = strtolower(rawurldecode($path));
-        // Page builders store markup inside JSON strings.
-        $content .= str_contains($content, '\\') ? "\n" . stripslashes($content) : '';
+        // Page builders store markup inside JSON strings. Each version is parsed by itself,
+        // because an escaped closing tag in one can swallow the other.
+        $versions = str_contains($content, '\\') ? [$content, stripslashes($content)] : [$content];
+        $content = implode("\n", $versions);
 
         foreach (array_filter(explode('/', $path)) as $segment) {
             if (1 === preg_match(self::PRIVATE_SEGMENT, $segment)) {
@@ -294,11 +296,13 @@ final class Ask_First_Analytics_Signals
             $findings[] = self::finding('form_content', 'builder form');
         }
 
-        $markup = self::inspect_html($content);
-        $findings = array_merge($findings, $markup['findings']);
+        foreach ($versions as $version) {
+            $markup = self::inspect_html($version);
+            $findings = array_merge($findings, $markup['findings']);
 
-        foreach ($markup['trackers'] as $tracker) {
-            $findings[] = self::finding('analytics_code_in_content', self::tracker_label($tracker));
+            foreach ($markup['trackers'] as $tracker) {
+                $findings[] = self::finding('analytics_code_in_content', self::tracker_label($tracker));
+            }
         }
 
         return self::unique($findings);
