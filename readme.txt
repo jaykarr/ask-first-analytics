@@ -4,7 +4,7 @@ Tags: analytics, google analytics, ga4, consent, privacy
 Requires at least: 6.8
 Tested up to: 7.0
 Requires PHP: 8.1
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -66,7 +66,7 @@ Search for that name under Pages, or download the whole list there.
 Yes. Turn off Site Kit's own Google Analytics code and keep it for reports.
 
 = How do I match my theme? =
-Choose "Match my site" under Appearance, or pick your own colors. Themes can also set the `--afa-*` CSS properties.
+Choose "Match my site" under Appearance. It reads your colors, fonts, text size, corners and shadow, and you can change each one. There are bars, cards and a centered pop-up, a dark version, a logo or icon and simple animations. Themes can also set the `--afa-*` CSS properties.
 
 = Does it work with page caching? =
 Yes. Common page caches are cleared after changes. Clear other caches and CDNs yourself.
@@ -85,6 +85,12 @@ Every public page can count visits with its real title and address, after consen
 4. The browser check lists what the site contacted.
 
 == Changelog ==
+
+= 1.5.0 =
+* Font, text size, corners and shadow follow your site, and you can change each one.
+* New layouts: top bar and centered pop-up.
+* Dark banner, always or following the visitor's device.
+* A logo or icon, and entrance animations that respect reduced motion.
 
 = 1.4.0 =
 * Setup is four steps with a live preview, and no developer is needed.
@@ -134,6 +140,9 @@ Every public page can count visits with its real title and address, after consen
 * Deterministic browser and release-package tests.
 
 == Upgrade Notice ==
+
+= 1.5.0 =
+More ways to style the banner. Nobody is asked again. Open Appearance and save once to pick up your site's text size and shadow.
 
 = 1.4.0 =
 Every visitor is asked again. Health and therapy sites need to include their pages again and run two short checks before analytics resumes. If you restyled the banner with your own CSS, look at it after updating.

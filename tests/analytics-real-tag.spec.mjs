@@ -176,7 +176,7 @@ async function openTracked(browser, url, allEvidence, forbiddenMeasurementId) {
 }
 
 function checkConfiguration(config, settings, approved) {
-  expect(config.pluginVersion).toBe('1.4.0');
+  expect(config.pluginVersion).toBe('1.5.0');
   expect(config.healthcareMode).toBe(true);
   expect(config.qualificationMode).toBe(true);
   expect(['local', 'development', 'staging']).toContain(config.environment);

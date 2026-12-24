@@ -25,14 +25,26 @@
     --afa-secondary-text: #1d2327;
     --afa-focus: #2271b1;
     --afa-radius: 6px;
+    --afa-button-radius: var(--afa-radius);
+    --afa-font-size: 16px;
+    --afa-color-scheme: light;
     --afa-shadow: 0 12px 40px rgb(0 0 0 / 18%);
     --afa-prompt-shadow: 0 -8px 24px rgb(0 0 0 / 12%);
     --afa-panel-width: 736px;
     --afa-panel-offset: 16px;
+    --afa-panel-padding: clamp(16px, 3.5vw, 24px);
+    --afa-bar-padding: 13.6px;
+    --afa-card-width: 416px;
+    --afa-popup-width: 520px;
+    --afa-backdrop: rgb(0 0 0 / 50%);
+    --afa-media-height: 40px;
+    --afa-media-bg: transparent;
+    --afa-media-padding: 0;
+    --afa-motion-duration: 320ms;
     --afa-z-index: 999999;
     --afa-control-height: 44px;
     --afa-control-padding: 12px 16px;
-    --afa-control-font-size: 15px;
+    --afa-control-font-size: calc(var(--afa-font-size) * 0.9375);
     --afa-launcher-height: var(--afa-control-height);
     --afa-launcher-padding: var(--afa-control-padding);
     --afa-launcher-font-size: var(--afa-control-font-size);
@@ -61,7 +73,7 @@
     color: var(--afa-secondary-text);
     background: var(--afa-secondary-bg);
     border: 1px solid var(--afa-border);
-    border-radius: var(--afa-radius);
+    border-radius: var(--afa-button-radius);
     font-family: var(--afa-font-body);
     font-size: var(--afa-launcher-font-size);
     font-weight: 650;
@@ -135,12 +147,13 @@
   overflow: auto;
   transform: translateX(-50%);
   color: var(--afa-text);
+  color-scheme: var(--afa-color-scheme);
   background: var(--afa-surface);
   border: 1px solid var(--afa-border);
   border-radius: var(--afa-radius);
   box-shadow: var(--afa-shadow);
   font-family: var(--afa-font-body);
-  font-size: 16px;
+  font-size: var(--afa-font-size);
   line-height: 1.55;
   text-align: start;
   direction: inherit;
@@ -166,7 +179,7 @@
   align-items: center;
   column-gap: clamp(16px, 3vw, 32px);
   row-gap: 5.6px;
-  padding: 13.6px clamp(16px, 4vw, 32px);
+  padding: var(--afa-bar-padding) clamp(16px, 4vw, 32px);
 }
 
 .ask-first-analytics-prompt .ask-first-analytics-panel__title:not(#_),
@@ -178,7 +191,7 @@
 .ask-first-analytics-prompt .ask-first-analytics-panel__title:not(#_) {
   margin: 0;
   font-family: var(--afa-font-body);
-  font-size: 15px;
+  font-size: calc(var(--afa-font-size) * 0.9375);
   font-weight: 650;
   color: var(--afa-text);
 }
@@ -186,13 +199,13 @@
 .ask-first-analytics-prompt .ask-first-analytics-panel__description:not(#_) {
   margin: 0;
   max-width: 64ch;
-  font-size: 14px;
+  font-size: max(13px, calc(var(--afa-font-size) * 0.875));
   line-height: 1.5;
   color: var(--afa-muted);
 }
 
 .ask-first-analytics-prompt .ask-first-analytics-policy-link:not(#_) {
-  font-size: 14px;
+  font-size: max(13px, calc(var(--afa-font-size) * 0.875));
 }
 
 .ask-first-analytics-prompt .ask-first-analytics-panel__actions:not(#_) {
@@ -219,7 +232,7 @@
   .ask-first-analytics-prompt .ask-first-analytics-panel__content:not(#_) {
     grid-template-columns: 1fr;
     row-gap: 12px;
-    padding: 16px;
+    padding: max(16px, var(--afa-bar-padding)) 16px;
   }
 
   .ask-first-analytics-prompt .ask-first-analytics-panel__title:not(#_),
@@ -239,15 +252,15 @@
   --afa-panel-width: 496px;
 }
 
-.ask-first-analytics-preferences:not(#_)::backdrop  {
-  background: rgb(0 0 0 / 35%);
+.ask-first-analytics-preferences:not(#_)::backdrop {
+  background: var(--afa-backdrop);
 }
 
 .ask-first-analytics-panel__content:not(#_) {
   display: block;
   width: 100%;
   margin: 0;
-  padding: clamp(16px, 3.5vw, 24px);
+  padding: var(--afa-panel-padding);
   color: inherit;
   background: transparent;
   border: 0;
@@ -260,7 +273,7 @@
   color: var(--afa-text);
   background: transparent;
   font-family: var(--afa-font-heading);
-  font-size: clamp(20px, 4vw, 24px);
+  font-size: clamp(calc(var(--afa-font-size) * 1.25), 4vw, calc(var(--afa-font-size) * 1.5));
   font-style: normal;
   font-weight: 650;
   line-height: 1.25;
@@ -301,7 +314,7 @@
   color: var(--afa-primary-text);
   background: var(--afa-primary-bg);
   border: 1px solid var(--afa-primary-bg);
-  border-radius: var(--afa-radius);
+  border-radius: var(--afa-button-radius);
   box-shadow: none;
   font-family: var(--afa-font-body);
   font-size: var(--afa-control-font-size);
@@ -471,7 +484,7 @@
   }
 
   .ask-first-analytics-panel:not(#_) {
-    font-size: 15px;
+    font-size: calc(var(--afa-font-size) * 0.9375);
   }
 
 }
@@ -487,6 +500,12 @@
 }
 
 @media (forced-colors: active) {
+  .ask-first-analytics-media--shield:not(#_),
+  .ask-first-analytics-media--chart:not(#_) {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
   .ask-first-analytics-panel:not(#_),
   .ask-first-analytics-button:not(#_),
   .ask-first-analytics-fallback .ask-first-analytics-launcher:not(#_),
@@ -513,36 +532,24 @@
   transform: translateX(50%);
 }
 
-.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt:not(#_),
-.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt:not(#_),
-.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt:not(#_),
-.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt:not(#_),
-.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt:not(#_) {
+.ask-first-analytics-root:is([class*="--prompt-card"], [class*="--prompt-corner"], [class*="--prompt-modal"]) .ask-first-analytics-prompt:not(#_) {
   inset-block-end: var(--afa-panel-offset);
-  width: min(calc(100% - (2 * var(--afa-panel-offset))), 416px);
+  width: min(calc(100% - (2 * var(--afa-panel-offset))), var(--afa-card-width));
   max-height: calc(100dvh - (2 * var(--afa-panel-offset)));
   border: 1px solid var(--afa-border);
   border-radius: var(--afa-radius);
   box-shadow: var(--afa-shadow);
 }
 
-.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-panel__content:not(#_),
-.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-panel__content:not(#_),
-.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-panel__content:not(#_),
-.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-panel__content:not(#_),
-.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-panel__content:not(#_) {
+.ask-first-analytics-root:is([class*="--prompt-card"], [class*="--prompt-corner"], [class*="--prompt-modal"]) .ask-first-analytics-prompt .ask-first-analytics-panel__content:not(#_) {
   display: block;
-  padding: clamp(16px, 3.5vw, 24px);
+  padding: var(--afa-panel-padding);
 }
 
-.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-panel__title:not(#_),
-.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-panel__title:not(#_),
-.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-panel__title:not(#_),
-.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-panel__title:not(#_),
-.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-panel__title:not(#_) {
+.ask-first-analytics-root:is([class*="--prompt-card"], [class*="--prompt-corner"], [class*="--prompt-modal"]) .ask-first-analytics-prompt .ask-first-analytics-panel__title:not(#_) {
   margin: 0 0 8px;
   font-family: var(--afa-font-heading);
-  font-size: clamp(20px, 4vw, 24px);
+  font-size: clamp(calc(var(--afa-font-size) * 1.25), 4vw, calc(var(--afa-font-size) * 1.5));
   font-style: normal;
   font-weight: 650;
   line-height: 1.25;
@@ -551,46 +558,30 @@
   color: var(--afa-text);
 }
 
-.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-panel__description:not(#_),
-.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-panel__description:not(#_),
-.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-panel__description:not(#_),
-.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-panel__description:not(#_),
-.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-panel__description:not(#_) {
+.ask-first-analytics-root:is([class*="--prompt-card"], [class*="--prompt-corner"], [class*="--prompt-modal"]) .ask-first-analytics-prompt .ask-first-analytics-panel__description:not(#_) {
   max-width: 62ch;
   margin: 0 0 16px;
-  font-size: 16px;
+  font-size: var(--afa-font-size);
   line-height: 1.55;
   color: var(--afa-muted);
 }
 
-.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-panel__actions:not(#_),
-.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-panel__actions:not(#_),
-.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-panel__actions:not(#_),
-.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-panel__actions:not(#_),
-.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-panel__actions:not(#_) {
+.ask-first-analytics-root:is([class*="--prompt-card"], [class*="--prompt-corner"], [class*="--prompt-modal"]) .ask-first-analytics-prompt .ask-first-analytics-panel__actions:not(#_) {
   display: grid;
   gap: 12px;
   width: 100%;
   margin: 16px 0;
 }
 
-.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-button:not(#_),
-.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-button:not(#_),
-.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-button:not(#_),
-.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-button:not(#_),
-.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-button:not(#_) {
+.ask-first-analytics-root:is([class*="--prompt-card"], [class*="--prompt-corner"], [class*="--prompt-modal"]) .ask-first-analytics-prompt .ask-first-analytics-button:not(#_) {
   min-height: var(--afa-control-height);
   padding: var(--afa-control-padding);
   font-size: var(--afa-control-font-size);
   white-space: normal;
 }
 
-.ask-first-analytics-root--prompt-corner .ask-first-analytics-prompt .ask-first-analytics-policy-link:not(#_),
-.ask-first-analytics-root--prompt-card .ask-first-analytics-prompt .ask-first-analytics-policy-link:not(#_),
-.ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt .ask-first-analytics-policy-link:not(#_),
-.ask-first-analytics-root--prompt-card-center .ask-first-analytics-prompt .ask-first-analytics-policy-link:not(#_),
-.ask-first-analytics-root--prompt-card-right .ask-first-analytics-prompt .ask-first-analytics-policy-link:not(#_) {
-  font-size: 16px;
+.ask-first-analytics-root:is([class*="--prompt-card"], [class*="--prompt-corner"], [class*="--prompt-modal"]) .ask-first-analytics-prompt .ask-first-analytics-policy-link:not(#_) {
+  font-size: var(--afa-font-size);
 }
 
 .ask-first-analytics-root--prompt-card-left .ask-first-analytics-prompt:not(#_) {
@@ -617,6 +608,132 @@
   transform: none;
 }
 
+/* Outside the layer, because a theme's own page reset would otherwise hide the header behind the bar. */
+html.ask-first-analytics-prompt-top:not(#_) {
+  padding-block-start: var(--afa-prompt-height, 0px);
+  scroll-padding-block-start: var(--afa-prompt-height, 0px);
+}
+
+.ask-first-analytics-root--prompt-bar-top .ask-first-analytics-prompt:not(#_) {
+  inset-block-start: var(--wp-admin--admin-bar--height, 0px);
+  inset-block-end: auto;
+  max-height: calc(100dvh - var(--wp-admin--admin-bar--height, 0px));
+  border-top: 0;
+  border-bottom: 1px solid var(--afa-border);
+  box-shadow: var(--afa-shadow);
+}
+
+.ask-first-analytics-root.ask-first-analytics-root--prompt-modal .ask-first-analytics-prompt:not(#_) {
+  inset: 0;
+  width: min(calc(100% - (2 * var(--afa-panel-offset))), var(--afa-popup-width));
+  height: fit-content;
+  margin: auto;
+}
+
+.ask-first-analytics-root.ask-first-analytics-root--prompt-modal .ask-first-analytics-prompt:not(#_)::backdrop {
+  background: var(--afa-backdrop);
+}
+
+.ask-first-analytics-root.ask-first-analytics-root--prompt-modal .ask-first-analytics-panel__title:not(#_):focus {
+  outline: none;
+}
+
+.ask-first-analytics-media:not(#_) {
+  display: block;
+  margin: 0 0 12px;
+  color: var(--afa-text);
+  line-height: 0;
+}
+
+.ask-first-analytics-media img:not(#_) {
+  display: inline-block;
+  width: auto;
+  max-width: min(100%, 220px);
+  height: auto;
+  max-height: var(--afa-media-height);
+  padding: var(--afa-media-padding);
+  background: var(--afa-media-bg);
+  border-radius: min(var(--afa-radius), 8px);
+  object-fit: contain;
+}
+
+.ask-first-analytics-media--shield:not(#_),
+.ask-first-analytics-media--chart:not(#_) {
+  width: 32px;
+  height: 32px;
+  background: currentColor;
+  -webkit-mask: var(--afa-media-shape) center / contain no-repeat;
+  mask: var(--afa-media-shape) center / contain no-repeat;
+}
+
+.ask-first-analytics-media--shield:not(#_) {
+  --afa-media-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l7.5 2.8v5.4c0 4.6-3 8.2-7.5 9.8-4.5-1.6-7.5-5.2-7.5-9.8V5.8z'/%3E%3Cpath d='M8.7 12l2.3 2.3 4.4-4.5'/%3E%3C/svg%3E");
+}
+
+.ask-first-analytics-media--chart:not(#_) {
+  --afa-media-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 20.5h17M6.5 16.5v-4M12 16.5v-12M17.5 16.5v-8'/%3E%3C/svg%3E");
+}
+
+/* In a bar the picture sits beside the text. The choice buttons keep their place and size. */
+@media (min-width: 641px) {
+  .ask-first-analytics-root--media[class*="--prompt-ba"] .ask-first-analytics-prompt .ask-first-analytics-panel__content:not(#_) {
+    grid-template-columns: auto minmax(0, 1fr) fit-content(50%);
+  }
+
+  .ask-first-analytics-root--media[class*="--prompt-ba"] .ask-first-analytics-prompt :is(.ask-first-analytics-panel__title, .ask-first-analytics-panel__description, .ask-first-analytics-policy-link):not(#_) {
+    grid-column: 2;
+  }
+
+  .ask-first-analytics-root--media[class*="--prompt-ba"] .ask-first-analytics-prompt .ask-first-analytics-panel__actions:not(#_) {
+    grid-column: 3;
+  }
+
+  .ask-first-analytics-root--media[class*="--prompt-ba"] .ask-first-analytics-media:not(#_) {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    max-width: 180px;
+    margin: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .ask-first-analytics-root--media[class*="--prompt-ba"] .ask-first-analytics-media:not(#_) {
+    margin: 0;
+  }
+}
+
+/* Only the way in is animated, and only for visitors who have not asked for less motion.
+   These use translate and scale, because transform already centers some layouts. */
+@media (prefers-reduced-motion: no-preference) {
+  .ask-first-analytics-root[class*="--motion-"] .ask-first-analytics-prompt:not(#_) {
+    animation: afa-prompt-in var(--afa-motion-duration) cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+  }
+
+  .ask-first-analytics-root[class*="--motion-"] .ask-first-analytics-prompt:not(#_)::backdrop {
+    animation: afa-prompt-in var(--afa-motion-duration) ease-out backwards;
+  }
+
+  .ask-first-analytics-root--motion-slide .ask-first-analytics-prompt:not(#_) {
+    --afa-motion-translate: 0 min(100%, 120px);
+  }
+
+  .ask-first-analytics-root--motion-slide.ask-first-analytics-root--prompt-bar-top .ask-first-analytics-prompt:not(#_) {
+    --afa-motion-translate: 0 max(-100%, -120px);
+  }
+
+  .ask-first-analytics-root--motion-zoom .ask-first-analytics-prompt:not(#_) {
+    --afa-motion-scale: 0.92;
+  }
+}
+
+@keyframes afa-prompt-in {
+  from {
+    opacity: 0;
+    translate: var(--afa-motion-translate, none);
+    scale: var(--afa-motion-scale, none);
+  }
+}
+
 .ask-first-analytics-fallback--footer:not(#_) {
   position: static !important;
   max-width: none;
@@ -636,4 +753,12 @@
 /* The settings preview has no script, so the saved state cannot hide anything. */
 .ask-first-analytics-preview-hidden:not(#_) {
   display: none !important;
+}
+
+.ask-first-analytics-preview-backdrop.ask-first-analytics-root--prompt-modal::before {
+  position: fixed;
+  z-index: var(--afa-z-index);
+  inset: 0;
+  background: var(--afa-backdrop);
+  content: "";
 }

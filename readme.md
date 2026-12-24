@@ -108,8 +108,15 @@ add_filter(
 );
 ```
 
-The banner can be a full-width bar at the bottom (the default, which reserves
-its own space) or a card on the left, center or right.
+The banner can be a full-width bar at the bottom (the default) or the top, a card
+on the left, center or right, or a centered pop-up. The bars reserve their own
+space, and the top bar moves a fixed site header down until the visitor chooses.
+
+The pop-up covers the page until the visitor answers. Both choices stay the same
+size and neither is preselected. Escape closes it until the visitor opens a new
+tab, stores no answer and leaves analytics off. Pages where analytics never
+runs, such as a contact page, show a card instead, so nobody looking for help is
+stopped by it.
 
 ## When analytics stays off
 
@@ -195,8 +202,22 @@ read, so the browser check looks for its events and says when it is still on.
 
 ## Styling
 
-**Appearance** covers most sites: colors and corners sampled from your site,
-neutral colors, or your own. Text that would be hard to read is corrected.
+**Appearance** covers most sites. It reads colors, fonts, text size, corners and
+shadow from your site, and you can change each one. What you leave alone keeps
+the site's value. The site is read again whenever you save that screen, so save
+it once after you change your theme. Text that would be hard to read is corrected.
+
+- **Light or dark:** the same as your site, always dark, or following the
+  visitor's device. Dark colors are worked out from your site's own.
+- **Logo or icon:** your site logo or icon, a picture from the media library, or
+  a simple shield or chart. Dark banners put pictures on your light background
+  color, because most logos are drawn for it.
+- **Animation:** fade, slide or grow, on the way in only. Visitors who ask their
+  device for less motion never see it.
+
+If your site has its own dark mode switch, choose **Follow the visitor's device**
+and let the switch set `data-afa-scheme="dark"` or `"light"` on the `<html>`
+element. It wins over the device.
 
 Theme code can set the same properties. Any ordinary rule wins over the
 settings screen:
@@ -214,8 +235,15 @@ settings screen:
   --afa-primary-text: #ffffff;
   --afa-focus: #2271b1;
   --afa-radius: 6px;
+  --afa-button-radius: var(--afa-radius);
+  --afa-font-size: 16px;
+  --afa-shadow: 0 12px 40px rgb(0 0 0 / 18%);
+  --afa-card-width: 416px;
+  --afa-popup-width: 520px;
+  --afa-media-height: 40px;
+  --afa-motion-duration: 320ms;
   --afa-control-height: 44px;
-  --afa-control-font-size: 15px;
+  --afa-control-font-size: calc(var(--afa-font-size) * 0.9375);
   --afa-launcher-height: var(--afa-control-height);
   --afa-launcher-padding: 12px 16px;
   --afa-launcher-font-size: 15px;
@@ -234,7 +262,7 @@ A control you place in your own footer is styled weakly on purpose, so the foote
 can restyle it with ordinary rules.
 
 Stable selectors are `[data-afa-component="prompt"]`, `preferences` and
-`launcher`, and `[data-afa-part="title"]`, `description`, `actions`, `choice`,
+`launcher`, and `[data-afa-part="title"]`, `description`, `media`, `actions`, `choice`,
 `policy`, `status` and `launcher`. Class names may change. Do not hide or weaken
 either choice.
 
@@ -283,9 +311,18 @@ bash bin/build-zip.sh
 
 [CONTRIBUTING.md](CONTRIBUTING.md) explains the disposable site and the optional
 test against the real Google tag. Release notes for testing are in
-[docs/release-validation-1.4.0.md](docs/release-validation-1.4.0.md).
+[docs/release-validation-1.5.0.md](docs/release-validation-1.5.0.md).
 
 ## Changelog
+
+### 1.5.0
+
+- Font, text size, corners and shadow follow the site, and each can be changed on
+  the Appearance screen.
+- New layouts: a top bar that does not cover a fixed site header, and a centered
+  pop-up that works by keyboard and never blocks pages where analytics is off.
+- A dark banner, always or following the visitor's device.
+- A logo or icon, and entrance animations that respect reduced motion.
 
 ### 1.4.0
 

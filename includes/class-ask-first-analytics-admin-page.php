@@ -81,10 +81,18 @@ final class Ask_First_Analytics_Admin_Page
                 : wp_enqueue_script('ask-first-analytics-admin', ASK_FIRST_ANALYTICS_URL . $file, [], $version, true);
         }
 
+        // The media library is only needed to pick a picture for the banner.
+        wp_enqueue_media();
         wp_localize_script('ask-first-analytics-admin', 'afaAdmin', [
             'ajaxUrl'  => admin_url('admin-ajax.php'),
             'nonce'    => wp_create_nonce('ask_first_analytics_check'),
             'messages' => [
+                'presets'           => [
+                    'neutral'    => ['text-size' => '16', 'radius' => '6', 'button-radius' => '6', 'shadow' => 'medium'],
+                    'shadows'    => Ask_First_Analytics_Appearance::SHADOWS,
+                    'sizes'      => array_map(static fn (array $size): object => (object) $size, Ask_First_Analytics_Appearance::SIZES),
+                    'systemFont' => Ask_First_Analytics_Appearance::SYSTEM_FONT,
+                ],
                 'selected'          => __('Selected: %d', 'ask-first-analytics'),
                 'checking'          => __('Looking at page %1$d of %2$d…', 'ask-first-analytics'),
                 'checkStarting'     => __('Opening your pages…', 'ask-first-analytics'),
@@ -97,6 +105,9 @@ final class Ask_First_Analytics_Admin_Page
                 'browserWithdraw'   => __('4 of 4: turning analytics off again…', 'ask-first-analytics'),
                 'readable'          => __('Easy to read: the colors have enough contrast.', 'ask-first-analytics'),
                 'unreadable'        => __('Hard to read: text color will be adjusted when you save.', 'ask-first-analytics'),
+                /* translators: %s: The value found on the site, such as 16 px. */
+                'fromSite'          => __('From my site (%s)', 'ask-first-analytics'),
+                'pickImage'         => __('Choose a picture', 'ask-first-analytics'),
                 'previewTitle'      => __('Your site with the banner', 'ask-first-analytics'),
                 'previewFailed'     => __('Your site could not be shown here. The banner still works; check it on your site after saving.', 'ask-first-analytics'),
                 'receiptLoaded'     => __('Receipt loaded. Save the record to validate it.', 'ask-first-analytics'),
@@ -629,16 +640,40 @@ final class Ask_First_Analytics_Admin_Page
                     <?php endforeach; ?>
                 </div>
                 <p data-afa-contrast role="status"></p>
-                <?php foreach (['surface', 'text', 'link', 'primary-bg', 'primary-text', 'font-body', 'font-heading', 'radius'] as $token) : ?>
+                <?php foreach (['surface', 'text', 'link', 'primary-bg', 'primary-text', 'font-body', 'font-heading', 'text-size', 'radius', 'button-radius', 'shadow'] as $token) : ?>
                     <input type="hidden" data-afa-token="<?php echo esc_attr($token); ?>" name="<?php echo esc_attr(self::name('appearance_tokens')); ?>[<?php echo esc_attr($token); ?>]" value="<?php echo esc_attr($tokens[$token] ?? ''); ?>">
                 <?php endforeach; ?>
                 <?php
-                self::choices('prompt_variant', __('Layout', 'ask-first-analytics'), $variant, [
-                    'banner'      => __('Banner', 'ask-first-analytics'),
-                    'card-left'   => __('Left', 'ask-first-analytics'),
-                    'card-center' => __('Center', 'ask-first-analytics'),
-                    'card-right'  => __('Right', 'ask-first-analytics'),
+                self::choices('appearance_scheme', __('Light or dark', 'ask-first-analytics'), $settings['appearance_scheme'], [
+                    'site' => __('Same as my site', 'ask-first-analytics'),
+                    'dark' => __('Dark', 'ask-first-analytics'),
+                    'auto' => __('Follow the visitor’s device', 'ask-first-analytics'),
                 ]);
+                ?>
+                <p class="description" data-afa-scheme-note hidden><?php esc_html_e('Best when your site has a dark version too. Otherwise visitors who use dark mode see a dark banner on your light site.', 'ask-first-analytics'); ?></p>
+                <?php
+                self::choices('prompt_variant', __('Layout', 'ask-first-analytics'), $variant, [
+                    'banner'      => __('Bottom bar', 'ask-first-analytics'),
+                    'bar-top'     => __('Top bar', 'ask-first-analytics'),
+                    'card-left'   => __('Card, left', 'ask-first-analytics'),
+                    'card-center' => __('Card, center', 'ask-first-analytics'),
+                    'card-right'  => __('Card, right', 'ask-first-analytics'),
+                    'modal'       => __('Centered pop-up', 'ask-first-analytics'),
+                ]);
+                ?>
+                <p class="description" data-afa-modal-note hidden><?php esc_html_e('Covers the page until the visitor answers or presses Escape, which leaves analytics off. Pages where analytics never runs, such as your contact page, show a card instead so nobody looking for help is stopped.', 'ask-first-analytics'); ?></p>
+                <?php
+                self::render_shape($settings);
+                self::render_media($settings);
+                self::choices('banner_motion', __('Animation', 'ask-first-analytics'), $settings['banner_motion'], [
+                    'none'  => __('None', 'ask-first-analytics'),
+                    'fade'  => __('Fade in', 'ask-first-analytics'),
+                    'slide' => __('Slide in', 'ask-first-analytics'),
+                    'zoom'  => __('Grow in', 'ask-first-analytics'),
+                ]);
+                ?>
+                <p class="description"><?php esc_html_e('Visitors who ask their device for less motion never see it.', 'ask-first-analytics'); ?></p>
+                <?php
                 self::choices('fallback_position', __('“Privacy choices” control', 'ask-first-analytics'), $settings['fallback_position'], [
                     'bottom-right' => __('Floating, right', 'ask-first-analytics'),
                     'bottom-left'  => __('Floating, left', 'ask-first-analytics'),
@@ -672,6 +707,10 @@ final class Ask_First_Analytics_Admin_Page
                 <?php self::form_end(); ?>
             </div>
             <div class="afa-preview" data-afa-preview data-afa-preview-url="<?php echo esc_url(Ask_First_Analytics_Appearance::preview_url()); ?>">
+                <div class="afa-preview__sizes" role="group" aria-label="<?php esc_attr_e('Preview light or dark', 'ask-first-analytics'); ?>" data-afa-schemes hidden>
+                    <button type="button" class="button" data-afa-night="0" aria-pressed="true"><?php esc_html_e('Light', 'ask-first-analytics'); ?></button>
+                    <button type="button" class="button" data-afa-night="1" aria-pressed="false"><?php esc_html_e('Dark', 'ask-first-analytics'); ?></button>
+                </div>
                 <div class="afa-preview__sizes" role="group" aria-label="<?php esc_attr_e('Preview size', 'ask-first-analytics'); ?>">
                     <button type="button" class="button" data-afa-size="desktop" aria-pressed="true"><?php esc_html_e('Desktop', 'ask-first-analytics'); ?></button>
                     <button type="button" class="button" data-afa-size="phone" aria-pressed="false"><?php esc_html_e('Phone', 'ask-first-analytics'); ?></button>
@@ -681,6 +720,83 @@ final class Ask_First_Analytics_Admin_Page
         </div>
         <?php
         self::panel_end();
+    }
+
+    /** Fonts, sizes, corners and shadow. Each follows the site until the owner changes it. */
+    private static function render_shape(array $settings): void
+    {
+        $adjusted = $settings['appearance_adjust'];
+        $name = self::name('appearance_adjust');
+        $select = static function (string $key, string $label, array $options) use ($adjusted, $name): void {
+            printf('<div class="afa-shape"><label for="afa-adjust-%1$s">%2$s</label><select id="afa-adjust-%1$s" name="%3$s[%1$s]" data-afa-adjust="%1$s">', esc_attr($key), esc_html($label), esc_attr($name));
+            foreach ($options as $value => $text) {
+                printf('<option value="%s" %s>%s</option>', esc_attr($value), selected($adjusted[$key] ?? '', $value, false), esc_html($text));
+            }
+            echo '</select></div>';
+        };
+        $range = static function (string $key, string $label) use ($adjusted, $name): void {
+            [$least, $most] = Ask_First_Analytics_Appearance::RANGES[$key];
+            ?>
+            <div class="afa-shape">
+                <label for="afa-adjust-<?php echo esc_attr($key); ?>"><?php echo esc_html($label); ?></label>
+                <input type="hidden" name="<?php echo esc_attr($name . '[' . $key . ']'); ?>" value="<?php echo esc_attr($adjusted[$key] ?? ''); ?>" data-afa-adjust="<?php echo esc_attr($key); ?>">
+                <input id="afa-adjust-<?php echo esc_attr($key); ?>" type="range" min="<?php echo esc_attr((string) $least); ?>" max="<?php echo esc_attr((string) $most); ?>" data-afa-range="<?php echo esc_attr($key); ?>" aria-describedby="afa-value-<?php echo esc_attr($key); ?>">
+                <span class="afa-shape__value"><span id="afa-value-<?php echo esc_attr($key); ?>" data-afa-value="<?php echo esc_attr($key); ?>"></span>
+                <button type="button" class="button-link" data-afa-reset="<?php echo esc_attr($key); ?>" aria-label="<?php
+                    /* translators: %s: Name of the setting, such as Text size. */
+                    echo esc_attr(sprintf(__('%s: use my site’s', 'ask-first-analytics'), $label)); ?>" hidden><?php esc_html_e('Use my site’s', 'ask-first-analytics'); ?></button></span>
+            </div>
+            <?php
+        };
+        echo '<fieldset class="afa-field"><legend>' . esc_html__('Font, size, corners and shadow', 'ask-first-analytics') . '</legend>';
+        $select('font', __('Font', 'ask-first-analytics'), [
+            ''        => __('From my site', 'ask-first-analytics'),
+            'body'    => __('My text font everywhere', 'ask-first-analytics'),
+            'heading' => __('My heading font everywhere', 'ask-first-analytics'),
+            'system'  => __('Simple system font', 'ask-first-analytics'),
+        ]);
+        $range('text-size', __('Text size', 'ask-first-analytics'));
+        $range('radius', __('Panel corners', 'ask-first-analytics'));
+        $range('button-radius', __('Button corners', 'ask-first-analytics'));
+        $select('shadow', __('Shadow', 'ask-first-analytics'), [
+            ''       => __('From my site', 'ask-first-analytics'),
+            'none'   => __('None', 'ask-first-analytics'),
+            'soft'   => __('Soft', 'ask-first-analytics'),
+            'medium' => __('Medium', 'ask-first-analytics'),
+            'strong' => __('Strong', 'ask-first-analytics'),
+        ]);
+        $select('size', __('Banner size', 'ask-first-analytics'), [
+            'small' => __('Compact', 'ask-first-analytics'),
+            ''      => __('Standard', 'ask-first-analytics'),
+            'large' => __('Roomy', 'ask-first-analytics'),
+        ]);
+        echo '</fieldset>';
+    }
+
+    private static function render_media(array $settings): void
+    {
+        $options = ['none' => __('None', 'ask-first-analytics')];
+        foreach (['logo' => __('My logo', 'ask-first-analytics'), 'site-icon' => __('My site icon', 'ask-first-analytics')] as $media => $label) {
+            if ('' !== Ask_First_Analytics_Appearance::image_url($media, $settings) || $media === $settings['banner_media']) {
+                $options[$media] = $label;
+            }
+        }
+        $options += [
+            'shield' => __('Shield', 'ask-first-analytics'),
+            'chart'  => __('Chart', 'ask-first-analytics'),
+            'image'  => __('Another picture', 'ask-first-analytics'),
+        ];
+        self::choices('banner_media', __('Logo or icon', 'ask-first-analytics'), $settings['banner_media'], $options);
+        foreach (array_diff(array_keys($options), ['none', 'image']) as $media) {
+            echo '<template data-afa-media="' . esc_attr($media) . '">' . Ask_First_Analytics_Appearance::media_html($media, $settings) . '</template>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        }
+        ?>
+        <template data-afa-media="image"><span class="ask-first-analytics-media" data-afa-part="media" aria-hidden="true"><img src="<?php echo esc_url(Ask_First_Analytics_Appearance::image_url('image', $settings)); ?>" alt=""></span></template>
+        <p data-afa-image hidden>
+            <input type="hidden" name="<?php echo esc_attr(self::name('banner_image_id')); ?>" value="<?php echo esc_attr((string) $settings['banner_image_id']); ?>" data-afa-image-id>
+            <button type="button" class="button" data-afa-pick><?php esc_html_e('Choose a picture', 'ask-first-analytics'); ?></button>
+        </p>
+        <?php
     }
 
     private static function render_advanced(array $settings, array $effective, array $report): void

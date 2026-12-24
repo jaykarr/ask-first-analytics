@@ -136,6 +136,7 @@
             window.localStorage.removeItem(key);
             window.sessionStorage.removeItem(key + '_hold');
             window.sessionStorage.removeItem(key + '_revoked');
+            window.sessionStorage.removeItem(key + '_later');
             document.cookie = key + '_hold=; Max-Age=0; path=/; SameSite=Lax';
         };
 
@@ -283,6 +284,60 @@
         return `rgba(${red}, ${green}, ${blue}, ${alpha / 255})`;
     };
 
+    const colorNames = ['surface', 'text', 'link', 'primary-bg', 'primary-text'];
+    const neutralColors = { surface: '#fffdf8', text: '#1d2327', link: '#135e96', 'primary-bg': '#1d2327', 'primary-text': '#ffffff' };
+
+    const readable = (tokens) => {
+        const result = { ...tokens };
+        result.text = contrast(result.text, result.surface) < 4.5 ? readableOn(result.surface) : result.text;
+        result.link = contrast(result.link, result.surface) < 4.5 ? result.text : result.link;
+        result['primary-text'] = contrast(result['primary-text'], result['primary-bg']) < 4.5
+            ? readableOn(result['primary-bg']) : result['primary-text'];
+
+        return result;
+    };
+
+    const lighter = (hex) => '#' + [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16))
+        .map((value) => Math.round(value + (255 - value) * 0.2).toString(16).padStart(2, '0')).join('');
+
+    /** Same steps as Ask_First_Analytics_Appearance::dark(), so the preview shows what will be saved. */
+    const dark = (tokens) => {
+        const result = { ...tokens };
+        if (luminance(tokens.surface) < 0.18) {
+            return readable(result);
+        }
+        const depth = luminance(tokens.text);
+        result.surface = depth >= 0.004 && depth <= 0.04 ? tokens.text : neutralColors.text;
+        result.text = tokens.surface;
+        for (let step = 0; step < 10 && contrast(result.link, result.surface) < 4.5; step += 1) {
+            result.link = lighter(result.link);
+        }
+        if (contrast(result['primary-bg'], result.surface) < 3) {
+            result['primary-bg'] = tokens.surface;
+            result['primary-text'] = result.surface;
+        }
+
+        return readable(result);
+    };
+
+    /** The strongest shadow the page uses on something larger than an icon, as one of our own levels. */
+    const sampleShadow = (view) => {
+        let strength = 0;
+        Array.from(view.document.body.querySelectorAll('*')).slice(0, 1500).forEach((node) => {
+            const value = view.getComputedStyle(node).boxShadow;
+            if (value === 'none' || node.closest('.ask-first-analytics-root, .ask-first-analytics-fallback') || node.offsetWidth < 100) {
+                return;
+            }
+            value.split(/,(?![^(]*\))/).filter((layer) => ! layer.includes('inset')).forEach((layer) => {
+                const blur = Number((layer.replace(/[a-z-]+\([^)]*\)/, '').match(/-?[\d.]+(?=px)/g) || [])[2] || 0);
+                const color = channels(plainColor((layer.match(/[a-z-]+\([^)]*\)/) || ['rgb(0, 0, 0)'])[0]));
+                strength = Math.max(strength, blur * (color.length === 4 ? color[3] : 1));
+            });
+        });
+
+        return strength < 0.5 ? 'none' : (strength < 4 ? 'soft' : (strength < 14 ? 'medium' : 'strong'));
+    };
+
     /** Reads the theme's own text, link, heading and button styles from the live page. */
     const sample = (view) => {
         const page = view.document;
@@ -304,6 +359,7 @@
 
         const button = ['.wp-element-button', 'button'].map(style).find((item) => ! isClear(plainColor(item.backgroundColor)));
         const text = color(style('p').color);
+        const corner = Math.round(parseFloat(button ? button.borderTopLeftRadius : '6') || 0);
         const tokens = {
             surface,
             text,
@@ -312,7 +368,10 @@
             'primary-text': button ? color(button.color) : surface,
             'font-body': style('p').fontFamily,
             'font-heading': style('h2').fontFamily,
-            radius: String(Math.min(24, Math.round(parseFloat(button ? button.borderTopLeftRadius : '6') || 0))),
+            'text-size': String(Math.min(20, Math.max(14, Math.round(parseFloat(style('p').fontSize) || 16)))),
+            radius: String(Math.min(24, corner)),
+            'button-radius': String(Math.min(32, corner)),
+            shadow: sampleShadow(view),
         };
         probe.remove();
 
@@ -331,7 +390,43 @@
 
         const field = (token) => form.querySelector(`[data-afa-token="${token}"]`);
         const choice = (name) => form.querySelector(`[data-afa-choice="${name}"]:checked`).value;
-        const custom = Object.fromEntries(Array.from(form.querySelectorAll('[data-afa-token]'), (input) => [input.dataset.afaToken, input.value]));
+        const custom = Object.fromEntries(colorNames.map((token) => [token, field(token).value]));
+        const presets = messages.presets;
+        const adjusted = (name) => form.querySelector(`[data-afa-adjust="${name}"]`).value;
+        const schemes = preview.querySelector('[data-afa-schemes]');
+        let night = false;
+        let motion = '';
+
+        /** What the site uses, or the plugin's own value in neutral style. */
+        const base = (name) => (choice('appearance') !== 'neutral' && sampled ? sampled[name] : presets.neutral[name]);
+
+        const showAdjustments = () => {
+            form.querySelectorAll('[data-afa-range]').forEach((range) => {
+                const name = range.dataset.afaRange;
+                const own = adjusted(name) !== '';
+                range.value = own ? adjusted(name) : base(name);
+                form.querySelector(`[data-afa-value="${name}"]`).textContent = own
+                    ? `${range.value} px` : messages.fromSite.replace('%s', `${range.value} px`);
+                form.querySelector(`[data-afa-reset="${name}"]`).hidden = ! own;
+            });
+            const shadow = form.querySelector('[data-afa-adjust="shadow"]');
+            const named = Array.from(shadow.options).find((option) => option.value === base('shadow'));
+            shadow.options[0].textContent = messages.fromSite.replace('%s', named ? named.textContent.toLowerCase() : '');
+        };
+
+        const drawMedia = (page, root) => {
+            const content = root.querySelector('[data-afa-component="prompt"] .ask-first-analytics-panel__content');
+            const media = choice('banner_media');
+            const template = form.querySelector(`template[data-afa-media="${media}"]`);
+            content.querySelectorAll('[data-afa-part="media"]').forEach((node) => node.remove());
+            form.querySelector('[data-afa-image]').hidden = media !== 'image';
+            if (! template || (template.content.querySelector('img') && ! template.content.querySelector('img').getAttribute('src'))) {
+                return false;
+            }
+            content.prepend(page.importNode(template.content, true));
+
+            return true;
+        };
 
         const fit = () => {
             const [width, height] = sizes[size];
@@ -343,28 +438,28 @@
             stage.style.height = `${height * scale}px`;
         };
 
-        const readable = (tokens) => {
-            const result = { ...tokens };
-            result.text = contrast(result.text, result.surface) < 4.5 ? readableOn(result.surface) : result.text;
-            result.link = contrast(result.link, result.surface) < 4.5 ? result.text : result.link;
-            result['primary-text'] = contrast(result['primary-text'], result['primary-bg']) < 4.5
-                ? readableOn(result['primary-bg']) : result['primary-text'];
-
-            return result;
-        };
-
         const update = () => {
             const mode = choice('appearance');
-            const chosen = mode === 'custom' ? custom : sampled;
+            const chosen = mode === 'custom' && custom.surface ? custom : sampled;
+            const scheme = choice('appearance_scheme');
+            const variant = choice('prompt_variant');
             colors.hidden = mode !== 'custom';
             verdict.textContent = '';
+            schemes.hidden = scheme !== 'auto';
+            form.querySelector('[data-afa-modal-note]').hidden = variant !== 'modal';
+            form.querySelector('[data-afa-scheme-note]').hidden = scheme !== 'auto';
+            showAdjustments();
 
-            if (chosen && chosen.surface && mode !== 'neutral') {
+            if (sampled) {
+                Object.keys(sampled).filter((token) => ! colorNames.includes(token)).forEach((token) => {
+                    field(token).value = sampled[token];
+                });
+            }
+            if (chosen && mode !== 'neutral') {
                 const clear = contrast(chosen.text, chosen.surface) >= 4.5;
                 verdict.textContent = mode === 'custom' && ! clear ? messages.unreadable : messages.readable;
-                Object.entries(readable(chosen)).forEach(([token, value]) => {
-                    field(token).value = value;
-                });
+                const safe = readable(chosen);
+                colorNames.forEach((token) => { field(token).value = safe[token]; });
             }
 
             const page = frame.contentDocument;
@@ -376,15 +471,53 @@
 
             const styles = page.documentElement.style;
             Array.from(styles).filter((name) => name.startsWith('--afa-')).forEach((name) => styles.removeProperty(name));
-            const neutral = { surface: '#fffdf8', text: '#1d2327', link: '#135e96', 'primary-bg': '#1d2327', 'primary-text': '#ffffff', 'font-body': 'inherit', 'font-heading': 'inherit', radius: '6' };
-            const tokens = mode !== 'neutral' && chosen && chosen.surface ? readable(chosen) : neutral;
-            Object.entries(tokens).forEach(([token, value]) => {
-                styles.setProperty('--afa-' + token, token === 'radius' ? value + 'px' : value);
-            });
-            styles.setProperty('--afa-muted', mode === 'neutral' ? '#50575e' : tokens.text);
-            styles.setProperty('--afa-border', `color-mix(in srgb, ${tokens.text} 60%, ${tokens.surface})`);
+            const set = (name, value) => styles.setProperty('--afa-' + name, value);
+            const light = mode !== 'neutral' && chosen ? readable(chosen) : neutralColors;
+            const isDark = scheme === 'dark' || (scheme === 'auto' && night);
+            const shown = isDark ? dark(light) : light;
+            colorNames.forEach((token) => set(token, shown[token]));
+            ['surface-elevated', 'secondary-bg'].forEach((token) => set(token, shown.surface));
+            set('secondary-text', shown.text);
+            set('focus', shown.link);
+            set('muted', mode === 'neutral' && ! isDark ? '#50575e' : shown.text);
+            set('border', `color-mix(in srgb, ${shown.text} 60%, ${shown.surface})`);
+            set('color-scheme', isDark ? 'dark' : 'light');
+            const keepsLight = isDark && luminance(light.surface) >= 0.18;
+            set('media-bg', keepsLight ? light.surface : 'transparent');
+            set('media-padding', keepsLight ? '6px 8px' : '0');
 
-            root.className = `ask-first-analytics-root ask-first-analytics-root--prompt-${choice('prompt_variant')}`;
+            const site = sampled || { 'font-body': 'inherit', 'font-heading': 'inherit' };
+            const own = mode === 'neutral' ? { 'font-body': 'inherit', 'font-heading': 'inherit' } : site;
+            const fonts = {
+                body: [site['font-body'], site['font-body']],
+                heading: [site['font-heading'], site['font-heading']],
+                system: [presets.systemFont, presets.systemFont],
+            }[adjusted('font')] || [own['font-body'], own['font-heading']];
+            set('font-body', fonts[0]);
+            set('font-heading', fonts[1]);
+            set('font-size', (adjusted('text-size') || base('text-size')) + 'px');
+            set('radius', (adjusted('radius') || base('radius')) + 'px');
+            set('button-radius', (adjusted('button-radius') || base('button-radius')) + 'px');
+            const shadows = presets.shadows[adjusted('shadow') || base('shadow')];
+            set('shadow', shadows[0]);
+            set('prompt-shadow', shadows[1]);
+            Object.entries(presets.sizes[adjusted('size') || 'medium']).forEach(([name, value]) => set(name, value));
+
+            const classes = ['ask-first-analytics-root', 'ask-first-analytics-preview-backdrop', `ask-first-analytics-root--prompt-${variant}`];
+            if (drawMedia(page, root)) {
+                classes.push('ask-first-analytics-root--media');
+            }
+            // Plays once when the animation or the layout changes, not on every keystroke.
+            const moving = choice('banner_motion') + variant;
+            if (moving !== motion) {
+                motion = moving;
+                root.className = classes.join(' ');
+                void root.offsetWidth;
+            }
+            if (choice('banner_motion') !== 'none') {
+                classes.push(`ask-first-analytics-root--motion-${choice('banner_motion')}`);
+            }
+            root.className = classes.join(' ');
             const parts = { title: '[data-afa-part="title"]', description: '[data-afa-part="description"]', link: '[data-afa-part="policy"]', deny: '[data-afa-action="deny"]', grant: '[data-afa-action="grant"]' };
             form.querySelectorAll('[data-afa-text]').forEach((input) => {
                 const target = root.querySelector('[data-afa-component="prompt"] ' + parts[input.dataset.afaText]);
@@ -392,6 +525,9 @@
                     target.textContent = input.value.trim() || input.placeholder;
                 }
             });
+            page.documentElement.classList.toggle('ask-first-analytics-prompt-visible', variant === 'banner');
+            page.documentElement.classList.toggle('ask-first-analytics-prompt-top', variant === 'bar-top');
+            set('prompt-height', Math.ceil(root.querySelector('[data-afa-component="prompt"]').offsetHeight) + 'px');
             // Visitors never see the floating control and the banner together.
             page.querySelectorAll('.ask-first-analytics-fallback').forEach((control) => {
                 const position = choice('fallback_position');
@@ -408,7 +544,7 @@
                     throw new Error('No banner in the page.');
                 }
                 sampled = sample(frame.contentWindow);
-                Object.keys(sampled).forEach((token) => { custom[token] = custom[token] || sampled[token]; });
+                colorNames.forEach((token) => { custom[token] = custom[token] || sampled[token]; });
                 form.querySelectorAll('[data-afa-color]').forEach((input) => { input.value = custom[input.dataset.afaColor]; });
                 update();
             } catch (error) {
@@ -426,7 +562,37 @@
             custom['primary-text'] = readableOn(custom['primary-bg']);
             update();
         }));
+        form.querySelectorAll('[data-afa-range]').forEach((range) => range.addEventListener('input', () => {
+            form.querySelector(`[data-afa-adjust="${range.dataset.afaRange}"]`).value = range.value;
+        }));
+        form.querySelectorAll('[data-afa-reset]').forEach((button) => button.addEventListener('click', () => {
+            const name = button.dataset.afaReset;
+            form.querySelector(`[data-afa-adjust="${name}"]`).value = '';
+            update();
+            form.querySelector(`[data-afa-range="${name}"]`).focus();
+        }));
         form.addEventListener('input', update);
+        preview.querySelectorAll('[data-afa-night]').forEach((button) => button.addEventListener('click', () => {
+            night = button.dataset.afaNight === '1';
+            preview.querySelectorAll('[data-afa-night]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+            update();
+        }));
+
+        let library = null;
+        form.querySelector('[data-afa-pick]').addEventListener('click', () => {
+            if (! window.wp || ! window.wp.media) {
+                return;
+            }
+            library = library || window.wp.media({ title: messages.pickImage, library: { type: 'image' }, multiple: false });
+            library.off('select').on('select', () => {
+                const image = library.state().get('selection').first().toJSON();
+                form.querySelector('[data-afa-image-id]').value = image.id;
+                form.querySelector('template[data-afa-media="image"]').content.querySelector('img')
+                    .setAttribute('src', ((image.sizes && image.sizes.medium) || image).url);
+                update();
+            });
+            library.open();
+        });
         preview.querySelectorAll('[data-afa-size]').forEach((button) => button.addEventListener('click', () => {
             size = button.dataset.afaSize;
             preview.querySelectorAll('[data-afa-size]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));

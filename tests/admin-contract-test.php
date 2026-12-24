@@ -217,6 +217,37 @@ foreach ([['text', 'surface'], ['link', 'surface'], ['primary-text', 'primary-bg
     afa_assert(Ask_First_Analytics_Appearance::contrast($tokens[$front], $tokens[$back]) >= 4.5, "Theme colors must be corrected until {$front} is readable.", $tokens);
 }
 
+$look = Ask_First_Analytics_Appearance::class;
+$adjusted = $look::sanitize_adjustments(['radius' => '900', 'button-radius' => '-4', 'text-size' => '2', 'shadow' => 'none;}', 'font' => 'url(x)', 'size' => 'huge']);
+afa_assert(['text-size' => '14', 'radius' => '24', 'button-radius' => '0'] === $adjusted, 'Adjustments must stay inside their ranges and known names.', $adjusted);
+afa_assert([] === $look::sanitize_adjustments(['radius' => '', 'shadow' => '', 'font' => '']), 'A blank adjustment must keep following the site.');
+
+$site = ['surface' => '#ffffff', 'text' => '#142f38', 'link' => '#a94d18', 'primary-bg' => '#2b6470', 'primary-text' => '#ffffff', 'font-body' => 'Lato', 'font-heading' => 'Lora', 'text-size' => '18', 'radius' => '10', 'button-radius' => '30', 'shadow' => 'soft'];
+$css = $look::css(['appearance' => 'match', 'appearance_tokens' => $site]);
+foreach (['--afa-font-size:18px', '--afa-radius:10px', '--afa-button-radius:30px', '--afa-font-heading:Lora', '--afa-shadow:' . $look::SHADOWS['soft'][0]] as $rule) {
+    afa_assert(str_contains($css, $rule), "The site's own style must reach the banner: {$rule}", $css);
+}
+$css = $look::css(['appearance' => 'match', 'appearance_tokens' => $site, 'appearance_adjust' => ['radius' => '2', 'shadow' => 'none', 'font' => 'heading', 'size' => 'large']]);
+foreach (['--afa-radius:2px', '--afa-button-radius:30px', '--afa-shadow:none', '--afa-font-body:Lora', '--afa-popup-width:640px'] as $rule) {
+    afa_assert(str_contains($css, $rule), "An adjustment must win while the rest follows the site: {$rule}", $css);
+}
+afa_assert('' === $look::css(['appearance' => 'neutral', 'appearance_tokens' => $site]), 'Neutral style must not use the site.');
+
+foreach ([$site, ['surface' => '#ffffff', 'text' => '#000000', 'link' => '#000000', 'primary-bg' => '#ffee00', 'primary-text' => '#000000'] + $site,
+    ['surface' => '#777777', 'text' => '#ffffff'] + $site, ['surface' => '#101820', 'text' => '#eeeeee', 'link' => '#99ccff'] + $site, []] as $tokens) {
+    $dark = $look::dark($look::sanitize_tokens($tokens));
+    foreach ([['text', 'surface'], ['link', 'surface'], ['primary-text', 'primary-bg']] as [$front, $back]) {
+        afa_assert($look::contrast($dark[$front], $dark[$back]) >= 4.5, "A dark banner must keep {$front} readable.", $dark);
+    }
+    afa_assert($look::contrast($dark['surface'], '#000000') < 4, 'A dark banner must be dark.', $dark);
+}
+$css = $look::css(['appearance' => 'neutral', 'appearance_scheme' => 'auto']);
+afa_assert(str_contains($css, '@media (prefers-color-scheme:dark)') && str_contains($css, ':root[data-afa-scheme="dark"]'), 'Automatic dark mode must follow the device and a site switch.', $css);
+afa_assert(
+    [] === Ask_First_Analytics_Consent_Revision::change_reasons($contract, ['appearance_scheme' => 'dark', 'banner_media' => 'logo', 'banner_motion' => 'fade', 'prompt_variant' => 'modal'] + $contract),
+    'New looks must not renew choices.'
+);
+
 /* Owner-run browser check. */
 $settings = ['healthcare_mode' => true, 'measurement_id' => 'G-TEST'];
 $hit = ['tid' => 'G-TEST', 'dl' => 'https://site.test/analytics/page-7/', 'dt' => 'Public page 7', 'dr' => '', 'en' => 'page_view'];
