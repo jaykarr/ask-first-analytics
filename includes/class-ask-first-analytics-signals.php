@@ -117,8 +117,11 @@ final class Ask_First_Analytics_Signals
     /** Whole words or phrases that usually mean an inquiry or care workflow. */
     private const SENSITIVE_WORDS = '/(?<![\p{L}\p{N}])(?:apply|applications?|assessments?|bookings?|book (?:now|online|an?|your)|checkout|confirmation|contact(?: us)?|contact me|intake|inquir(?:y|ies)|enquir(?:y|ies)|portals?|patients?|register|registration|schedule|scheduling|thank you|wait ?lists?|appointments?|login|log in|sign in|accounts?|passwords?|paperwork|client forms?|new client forms?)(?![\p{L}\p{N}])/u';
 
+    /** Words that usually name a service, a condition or a treatment method. */
+    private const SERVICE_WORDS = '/(?<![\p{L}\p{N}])(?:services?|special(?:ty|ties|i[sz]ations?)|treatments?|therap(?:y|ies)|psychotherap(?:y|ies)|counsell?ing|coaching|psychiatry|medications?|medication management|testing|evaluations?|assessments?|intensives?|retreats?|groups?|workshops?|couples?|marriage|premarital|famil(?:y|ies)|child(?:ren)?|teens?|adolescents?|perinatal|postpartum|anxiety|depression|depressed|trauma|ptsd|cptsd|ocd|adhd|autism|autistic|bipolar|grief|loss|addictions?|substance (?:use|abuse)|eating disorders?|panic|phobias?|stress|burnout|abuse|dissociation|insomnia|chronic pain|infertility|emdr|cbt|dbt|ifs|eft|erp|somatic|brainspotting|neurofeedback|hypnotherapy|ketamine|kap|psychedelics?|tms|lgbtq\w*|gender|sex)(?![\p{L}\p{N}])/u';
+
     /** Block namespaces that only provide forms. */
-    private const FORM_NAMESPACES = ['gravityforms', 'wpforms', 'formidable', 'contact-form-7', 'ninja-forms', 'fluentfom',
+    private const FORM_NAMESPACES = ['gravityforms', 'wpforms', 'formidable', 'contact-form-7', 'ninja-forms', 'fluent-form',
         'fluentform', 'forminator', 'everest-forms', 'sureforms', 'srfm', 'happyforms', 'jotform', 'typeform',
         'gutena-forms', 'weforms', 'caldera-forms', 'metform', 'quform', 'hubspot', 'leadin'];
 
@@ -299,6 +302,15 @@ final class Ask_First_Analytics_Signals
         }
 
         return self::unique($findings);
+    }
+
+    /** Used only to suggest which pages the conservative setting leaves out. Owners can correct it per page. */
+    public static function names_a_service(string $title, string $path): bool
+    {
+        $text = $title . ' ' . rawurldecode($path);
+        $text = function_exists('mb_strtolower') ? mb_strtolower($text) : strtolower($text);
+
+        return 1 === preg_match(self::SERVICE_WORDS, (string) preg_replace('/[^\p{L}\p{N}]+/u', ' ', $text));
     }
 
     private static function name_is_form(string $name): bool
@@ -483,7 +495,8 @@ final class Ask_First_Analytics_Signals
         if (! empty($counts['password'])) {
             return self::finding('login_form');
         }
-        $asks_details = $textareas > 0 || ! empty($counts['tel']) || ! empty($counts['file']) || ! empty($counts['date'])
+        // Screening questionnaires are often nothing but radio buttons.
+        $asks_details = $textareas > 0 || ! empty($counts['radio']) || ($counts['checkbox'] ?? 0) > 2 || ! empty($counts['tel']) || ! empty($counts['file']) || ! empty($counts['date'])
             || ! empty($counts['datetime-local']) || $text + $selects > 3 || (! empty($counts['email']) && $selects > 0);
         if ($search && ! $asks_details && empty($counts['email'])) {
             return self::finding('search_form');

@@ -444,6 +444,10 @@ final class Ask_First_Analytics_Admin_Page
             return;
         }
 
+        if ($healthcare) {
+            self::render_scope_switch($settings, $setup);
+        }
+
         $list = Ask_First_Analytics_Content_Inventory::query($request);
         self::render_site_wide($list['site_wide'], $setup);
         ?>
@@ -478,7 +482,7 @@ final class Ask_First_Analytics_Admin_Page
         foreach ($groups as $id => [$title, $help, $actions]) {
             if ([] !== $list['groups'][$id]) {
                 if ('exclude' === $settings['service_pages'] && $healthcare) {
-                    $actions += 'off' === $id ? ['not_service' => __('Not a service page', 'ask-first-analytics')] : ['service' => __('Mark as service page', 'ask-first-analytics')];
+                    $actions += 'off' === $id ? ['not_service' => __('Not about a service', 'ask-first-analytics')] : ['service' => __('This is about a service', 'ask-first-analytics')];
                 }
                 self::render_page_group($id, $title, $help, $actions, $list['groups'][$id], $setup);
             }
@@ -499,9 +503,6 @@ final class Ask_First_Analytics_Admin_Page
         }
         self::panel_end();
 
-        if ($healthcare && ! $setup) {
-            self::render_service_setting($settings);
-        }
     }
 
     /** @param array<int, array{code: string, detail: string}> $findings */
@@ -561,7 +562,7 @@ final class Ask_First_Analytics_Admin_Page
                             <span><?php echo esc_html($item['title']); ?></span>
                         </label>
                         <span class="afa-list__why"><?php echo esc_html(implode(' ', $item['reasons'])); ?>
-                            <?php if ($item['service_page']) : ?><em><?php esc_html_e('Service page.', 'ask-first-analytics'); ?></em><?php endif; ?></span>
+                            </span>
                         <a class="afa-list__open" href="<?php echo esc_url($item['url']); ?>" target="_blank" rel="noopener"><?php esc_html_e('Open page', 'ask-first-analytics'); ?><span class="screen-reader-text"> <?php echo esc_html($item['title']); ?></span></a>
                         <?php if ([] !== $item['seen']) : ?><input type="hidden" name="seen[<?php echo esc_attr((string) $item['id']); ?>]" value="<?php echo esc_attr(implode(' ', $item['seen'])); ?>"><?php endif; ?>
                     </li>
@@ -581,21 +582,23 @@ final class Ask_First_Analytics_Admin_Page
         <?php
     }
 
-    private static function render_service_setting(array $settings): void
+    /** The owner's choice between every reviewed page and general pages only. */
+    private static function render_scope_switch(array $settings, bool $setup): void
     {
-        self::panel_start(__('Service and condition pages', 'ask-first-analytics'));
-        self::form_start();
+        $name = self::name('service_pages');
+        self::form_start($setup ? self::url('setup', ['step' => 'pages']) : self::url('pages'), 'data-afa-autosave');
         ?>
-        <p><?php esc_html_e('Pages such as “Trauma therapy” or “Couples counseling” say more about a visitor’s interest than your home page does. Google advises healthcare organizations covered by HIPAA not to use its tags on pages about the health services they provide.', 'ask-first-analytics'); ?></p>
-        <fieldset>
-            <legend class="screen-reader-text"><?php esc_html_e('Service and condition pages', 'ask-first-analytics'); ?></legend>
-            <p><label><input type="radio" name="<?php echo esc_attr(self::name('service_pages')); ?>" value="allow" <?php checked('allow', $settings['service_pages']); ?>> <?php esc_html_e('Any page I review can be included, under a neutral name', 'ask-first-analytics'); ?></label></p>
-            <p><label><input type="radio" name="<?php echo esc_attr(self::name('service_pages')); ?>" value="exclude" <?php checked('exclude', $settings['service_pages']); ?>> <?php esc_html_e('Keep service pages off. I will mark them in the list above', 'ask-first-analytics'); ?></label></p>
-        </fieldset>
+        <div class="afa-scope">
+        <input type="hidden" name="<?php echo esc_attr($name); ?>" value="allow">
+        <label class="afa-switch">
+            <input type="checkbox" role="switch" name="<?php echo esc_attr($name); ?>" value="exclude" aria-describedby="afa-scope-help" <?php checked('exclude', $settings['service_pages']); ?>>
+            <span><?php esc_html_e('Leave out service and condition pages', 'ask-first-analytics'); ?></span>
+        </label>
+        <p class="description" id="afa-scope-help"><?php esc_html_e('Off (standard): any public page you review can count visits, under a neutral name. On (conservative): pages about the care you provide, such as “Trauma therapy”, stay off, and only general pages such as your home page, about page and blog can count. Google tells healthcare organizations covered by HIPAA not to use its tags on pages about health care services.', 'ask-first-analytics'); ?></p>
+        <button type="submit" class="button" data-afa-autosave-button><?php esc_html_e('Save', 'ask-first-analytics'); ?></button>
+        </div>
         <?php
-        submit_button(__('Save', 'ask-first-analytics'), 'secondary');
         self::form_end();
-        self::panel_end();
     }
 
     private static function render_appearance(array $settings, array $effective, bool $setup = false): void

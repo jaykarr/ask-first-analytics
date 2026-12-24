@@ -18,16 +18,6 @@ final class WP_Post
     }
 }
 
-if ('1' !== getenv('AFA_NO_VERIFICATION_CLASS')) {
-    final class Ask_First_Analytics_Verification
-    {
-        public static function collection_permitted(array $settings): bool
-        {
-            return $GLOBALS['healthcare']['verified'];
-        }
-    }
-}
-
 function healthcare_reset(): void
 {
     $GLOBALS['healthcare'] = [
@@ -35,9 +25,7 @@ function healthcare_reset(): void
         'posts' => [42 => new WP_Post(42), 99 => new WP_Post(99, post_type: 'wp_block')],
         'meta' => [],
         'template' => '',
-        'block_templates' => [],
-        'theme_files' => [],
-        'verified' => true,
+        'options' => [],
         'logged_in' => false,
         'search' => false,
         'singular' => true,
@@ -51,7 +39,32 @@ function healthcare_reset(): void
     ];
     $_SERVER['REQUEST_URI'] = '/about/';
     $_SERVER['REQUEST_METHOD'] = 'GET';
+    healthcare_site_ready();
     Ask_First_Analytics_Page_Policy::reset_cache();
+}
+
+/** Stores a passed page check and browser check for the current settings. */
+function healthcare_site_ready(array $changes = []): void
+{
+    $context = Ask_First_Analytics_Site_Check::context(Ask_First_Analytics_Settings::get_effective_settings());
+    $GLOBALS['healthcare']['options'][Ask_First_Analytics_Site_Check::STATUS_OPTION] = array_merge([
+        'context' => $context, 'result' => 'clear', 'checked_at' => time(), 'pending_since' => 0, 'generation' => 1, 'problems' => [],
+        'owner_check' => ['passed' => true, 'generation' => 1, 'context' => $context],
+    ], $changes);
+}
+
+/** Records what the automatic page check found in the delivered page. */
+function healthcare_page_checked(int $id = 42, array $findings = [], string $status = 'checked'): void
+{
+    $GLOBALS['healthcare']['meta'][$id][Ask_First_Analytics_Healthcare::RENDERED_META_KEY] = [
+        'fingerprint' => Ask_First_Analytics_Healthcare::fingerprint($id), 'status' => $status, 'checked_at' => time(), 'findings' => $findings,
+    ];
+}
+
+function healthcare_approve(int $id = 42, ?array $seen = null): bool
+{
+    healthcare_page_checked($id);
+    return Ask_First_Analytics_Healthcare::approve_post($id, $seen);
 }
 
 function get_option(string $name, mixed $default = false): mixed
@@ -59,7 +72,7 @@ function get_option(string $name, mixed $default = false): mixed
     return match ($name) {
         'ask_first_analytics_settings' => $GLOBALS['healthcare']['settings'],
         'page_on_front' => 42,
-        default => $default,
+        default => $GLOBALS['healthcare']['options'][$name] ?? $default,
     };
 }
 function absint(mixed $value): int { return abs((int) $value); }
@@ -85,12 +98,14 @@ function get_post_types(array $args = [], string $output = 'names'): array { ret
 function get_post_meta(int $id, string $key = '', bool $single = false): mixed { return '' === $key ? ($GLOBALS['healthcare']['meta'][$id] ?? []) : ($GLOBALS['healthcare']['meta'][$id][$key] ?? ''); }
 function update_post_meta(int $id, string $key, mixed $value): bool { $GLOBALS['healthcare']['meta'][$id][$key] = $value; return true; }
 function delete_post_meta(int $id, string $key): bool { unset($GLOBALS['healthcare']['meta'][$id][$key]); return true; }
-function get_posts(array $args): array { return array_values(array_filter($GLOBALS['healthcare']['posts'], fn (WP_Post $post): bool => 'publish' === $post->post_status && isset($GLOBALS['healthcare']['meta'][$post->ID][Ask_First_Analytics_Healthcare::META_KEY]))); }
-function get_block_templates(array $query, string $type): array { return $GLOBALS['healthcare']['block_templates'][$type] ?? []; }
-function wp_get_theme(): object { return new class { public function get_files(string $extension, int $depth, bool $parent): array { return $GLOBALS['healthcare']['theme_files']; } }; }
+function get_posts(array $args): array { return array_column(array_filter($GLOBALS['healthcare']['posts'], fn (WP_Post $post): bool => 'publish' === $post->post_status && isset($GLOBALS['healthcare']['meta'][$post->ID][Ask_First_Analytics_Healthcare::META_KEY])), 'ID'); }
 function get_queried_object_id(): int { return $GLOBALS['healthcare']['queried_id']; }
 function is_user_logged_in(): bool { return $GLOBALS['healthcare']['logged_in']; }
 function is_search(): bool { return $GLOBALS['healthcare']['search']; }
+function is_home(): bool { return false; }
+function is_multisite(): bool { return false; }
+function did_action(string $hook): int { return 1; }
+function get_the_title(int $id): string { return get_post_field('post_title', $id); }
 function is_singular(): bool { return $GLOBALS['healthcare']['singular']; }
 function is_front_page(): bool { return $GLOBALS['healthcare']['front_page']; }
 function is_admin(): bool { return false; }
@@ -119,12 +134,10 @@ function parse_blocks(string $content): array
     return array_map(static fn (array $match): array => ['blockName' => str_contains($match[1], '/') ? $match[1] : 'core/' . $match[1], 'attrs' => json_decode($match[2] ?? '{}', true), 'innerBlocks' => []], $matches);
 }
 
-require_once dirname(__DIR__) . '/includes/class-ask-first-analytics-settings.php';
-require_once dirname(__DIR__) . '/includes/class-ask-first-analytics-page-meta.php';
-require_once dirname(__DIR__) . '/includes/class-ask-first-analytics-content-inventory.php';
-require_once dirname(__DIR__) . '/includes/class-ask-first-analytics-healthcare.php';
-require_once dirname(__DIR__) . '/includes/class-ask-first-analytics-page-policy.php';
-require_once dirname(__DIR__) . '/includes/class-ask-first-analytics-consent-revision.php';
+foreach (['appearance', 'settings', 'signals', 'page-meta', 'content-inventory', 'healthcare', 'site-check', 'owner-check',
+    'diagnostics', 'verification', 'page-policy', 'consent-revision'] as $file) {
+    require_once dirname(__DIR__) . '/includes/class-ask-first-analytics-' . $file . '.php';
+}
 
 $checks = 0;
 function healthcare_assert(bool $condition, string $message): void
@@ -137,13 +150,6 @@ function healthcare_allowed(): bool
 {
     Ask_First_Analytics_Page_Policy::reset_cache();
     return Ask_First_Analytics_Page_Policy::current_decision()['allowed'];
-}
-
-if ('1' === getenv('AFA_NO_VERIFICATION_CLASS')) {
-    healthcare_reset();
-    Ask_First_Analytics_Healthcare::approve_post(42);
-    healthcare_assert(! healthcare_allowed(), 'Missing verification implementation fails closed');
-    exit(0);
 }
 
 healthcare_reset();
@@ -160,7 +166,9 @@ healthcare_assert(! Ask_First_Analytics_Settings::sanitize(['healthcare_mode' =>
 healthcare_reset();
 healthcare_assert(! healthcare_allowed(), 'Unreviewed public pages stay off');
 healthcare_assert(Ask_First_Analytics_Healthcare::approve_post(42), 'A published public page can receive a review');
-healthcare_assert(healthcare_allowed(), 'Approved public page with current verification may collect');
+healthcare_assert(! healthcare_allowed(), 'A review waits for the automatic check of the delivered page');
+healthcare_page_checked();
+healthcare_assert(healthcare_allowed(), 'Approved and checked public page may collect');
 healthcare_assert(7 === Ask_First_Analytics_Healthcare::review_for_post(42)['reviewer'], 'Review records retain the reviewer');
 healthcare_assert(1 === count(Ask_First_Analytics_Healthcare::approved_posts()), 'Export contains only current approvals');
 healthcare_assert(['page_title' => 'Public page 42', 'page_location' => 'https://site.test/analytics/page-42/', 'page_referrer' => ''] === Ask_First_Analytics_Healthcare::payload(42), 'Payload contains only fixed neutral metadata');
@@ -181,9 +189,29 @@ foreach ([
 }
 $GLOBALS['healthcare']['meta'][42][Ask_First_Analytics_Healthcare::META_KEY] = $valid_review;
 healthcare_assert(healthcare_allowed(), 'Restoring a complete valid approval record restores eligibility');
-$GLOBALS['healthcare']['verified'] = false;
-healthcare_assert(! healthcare_allowed(), 'Page approval does not replace site verification');
-$GLOBALS['healthcare']['verified'] = true;
+foreach ([
+    'Page approval does not replace the site check' => ['result' => ''],
+    'A check of different settings does not count' => ['context' => 'other'],
+    'A tracker found on the site pauses collection' => ['result' => 'problem'],
+    'An incomplete site check does not count' => ['result' => 'incomplete'],
+    'A recheck that cannot finish for a day pauses collection' => ['pending_since' => time() - 2 * 86400],
+    'A site check older than a week pauses collection' => ['checked_at' => time() - 8 * 86400],
+    'The browser check is required' => ['owner_check' => []],
+    'A failed browser check is not enough' => ['owner_check' => ['passed' => false, 'generation' => 1]],
+] as $message => $changes) {
+    healthcare_site_ready($changes);
+    healthcare_assert(! healthcare_allowed(), $message);
+}
+healthcare_site_ready();
+$GLOBALS['healthcare']['options']['active_plugins'] = ['google-site-kit/google-site-kit.php'];
+healthcare_assert(healthcare_allowed(), 'Site Kit without its Analytics module does not pause collection');
+$GLOBALS['healthcare']['options']['googlesitekit_analytics-4_settings'] = ['measurementID' => 'G-TEST123', 'useSnippet' => true];
+healthcare_assert(! healthcare_allowed(), 'A second tag placed by Site Kit pauses collection at once');
+$GLOBALS['healthcare']['options']['googlesitekit_analytics-4_settings']['useSnippet'] = false;
+healthcare_assert(healthcare_allowed(), 'Site Kit with its snippet off may stay active for reports');
+healthcare_site_ready(['pending_since' => time() - 3600]);
+healthcare_assert(healthcare_allowed(), 'A recent plugin or theme change is rechecked without pausing');
+healthcare_site_ready();
 $GLOBALS['healthcare']['logged_in'] = true;
 $GLOBALS['healthcare']['settings']['exclude_logged_in'] = false;
 healthcare_assert(! healthcare_allowed(), 'Healthcare mode always denies authenticated WordPress visitors');
@@ -214,58 +242,81 @@ healthcare_assert(healthcare_allowed(), 'Reviewed static front-page post is supp
 
 foreach (['post_content', 'post_title', 'post_name', 'post_status', 'post_password', 'post_type'] as $field) {
     healthcare_reset();
-    Ask_First_Analytics_Healthcare::approve_post(42);
+    healthcare_approve();
     $GLOBALS['healthcare']['posts'][42]->$field = 'changed';
     healthcare_assert(! healthcare_allowed(), "Changes to {$field} invalidate approval");
 }
 healthcare_reset();
-Ask_First_Analytics_Healthcare::approve_post(42);
+healthcare_approve();
 $GLOBALS['healthcare']['template'] = 'templates/public.php';
 healthcare_assert(! healthcare_allowed(), 'Assigned template changes invalidate approval');
 healthcare_reset();
-Ask_First_Analytics_Healthcare::approve_post(42);
+healthcare_approve();
 $GLOBALS['healthcare']['meta'][42]['_elementor_data'] = ['changed builder content'];
 healthcare_assert(! healthcare_allowed(), 'Builder and custom field changes invalidate approval');
 healthcare_reset();
-Ask_First_Analytics_Healthcare::approve_post(42);
+healthcare_approve();
 $GLOBALS['healthcare']['meta'][42]['_edit_lock'] = ['bookkeeping only'];
 healthcare_assert(healthcare_allowed(), 'Editor bookkeeping does not invalidate an unchanged page');
 healthcare_reset();
-Ask_First_Analytics_Healthcare::approve_post(42);
+healthcare_approve();
 $GLOBALS['healthcare']['review_context'] = ['portal_integration_version' => '2'];
 healthcare_assert(! healthcare_allowed(), 'Integration context changes invalidate approval');
 healthcare_reset();
-Ask_First_Analytics_Healthcare::approve_post(42);
-$GLOBALS['healthcare']['block_templates']['wp_template_part'] = [(object) ['id' => 'theme//header', 'content' => '<!-- wp:paragraph -->Changed header<!-- /wp:paragraph -->']];
-healthcare_assert(! healthcare_allowed(), 'Global block template changes invalidate approval');
+healthcare_approve();
+healthcare_page_checked(42, [['code' => 'form_content', 'detail' => 'web form']]);
+healthcare_assert(! healthcare_allowed(), 'A form added by the theme, a widget or a plugin stops collection');
+healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42, ['form_content:web-form']), 'A form cannot be confirmed away');
+$link = ['code' => 'provider_link', 'detail' => 'SimplePractice'];
+healthcare_page_checked(42, [$link]);
+healthcare_assert(! healthcare_allowed(), 'A newly found portal link waits for the owner');
+healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42), 'A portal link cannot be approved unseen');
+healthcare_assert(Ask_First_Analytics_Healthcare::approve_post(42, ['provider_link:simplepractice']), 'The owner can confirm a portal link they were shown');
+healthcare_assert(healthcare_allowed(), 'A confirmed portal link does not stop collection');
 healthcare_reset();
-$GLOBALS['healthcare']['block_templates']['wp_template'] = [(object) ['id' => 'theme//page', 'content' => '<!-- wp:acme/intake-form /-->']];
-healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42), 'Forms in the selected block template cannot be approved');
-$GLOBALS['healthcare']['block_templates']['wp_template'] = [(object) ['id' => 'theme//unused-contact', 'content' => '<form></form>']];
-healthcare_assert(Ask_First_Analytics_Healthcare::approve_post(42), 'An unrelated block template does not block a public page');
-$GLOBALS['healthcare']['block_templates']['wp_template_part'] = [(object) ['id' => 'theme//header', 'content' => '<form></form>']];
-healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42), 'Forms in shared block template parts cannot be approved');
-
-$template_file = tempnam(sys_get_temp_dir(), 'afa-healthcare-template-');
-try {
-    healthcare_reset();
-    file_put_contents($template_file, '<?php /* public template */ ?>');
-    $GLOBALS['healthcare']['theme_files'] = ['page.php' => $template_file];
-    healthcare_assert(Ask_First_Analytics_Healthcare::approve_post(42), 'An accessible public PHP template can be reviewed');
-    file_put_contents($template_file, '<?php /* changed template */ ?>');
-    healthcare_assert(! healthcare_allowed(), 'PHP template file changes invalidate approval');
-    file_put_contents($template_file, '<form></form>');
-    healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42), 'Forms in the selected PHP template cannot be approved');
-    $GLOBALS['healthcare']['theme_files'] = ['page.php' => $template_file . '.missing'];
-    healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42), 'Unreadable PHP templates fail closed');
-} finally {
-    unlink($template_file);
+healthcare_approve();
+healthcare_page_checked(42, [$link]);
+$GLOBALS['healthcare']['options'][Ask_First_Analytics_Healthcare::CONFIRMED_OPTION] = ['provider_link:simplepractice' => $link];
+healthcare_assert(healthcare_allowed(), 'Something confirmed for the whole site needs no page-by-page review');
+$GLOBALS['healthcare']['options'][Ask_First_Analytics_Healthcare::CONFIRMED_OPTION] = ['form_content:web-form' => $link];
+healthcare_page_checked(42, [['code' => 'form_content', 'detail' => 'web form']]);
+healthcare_assert(! healthcare_allowed(), 'A site-wide confirmation cannot cover a form');
+healthcare_reset();
+healthcare_approve();
+healthcare_page_checked(42, [], 'missing');
+healthcare_assert(! healthcare_allowed(), 'A page visitors cannot open is not eligible');
+healthcare_reset();
+healthcare_approve();
+Ask_First_Analytics_Healthcare::content_reasons(42);
+update_post_meta(42, Ask_First_Analytics_Healthcare::SERVICE_META_KEY, '1');
+healthcare_assert(healthcare_allowed(), 'Service pages are eligible by default');
+$GLOBALS['healthcare']['settings']['service_pages'] = 'exclude';
+healthcare_assert(! healthcare_allowed(), 'The conservative setting keeps marked pages off');
+delete_post_meta(42, Ask_First_Analytics_Healthcare::SERVICE_META_KEY);
+healthcare_assert(healthcare_allowed(), 'The conservative setting keeps general pages eligible');
+foreach (['Trauma Therapy', 'Couples', 'Ketamine-assisted psychotherapy', 'EMDR', 'Our Services'] as $title) {
+    healthcare_assert(Ask_First_Analytics_Signals::names_a_service($title, '/x/'), "Recognized as a service page: {$title}");
 }
+foreach (['About', 'Our approach', 'Fees and insurance', 'Meet the therapists', 'FAQ'] as $title) {
+    healthcare_assert(! Ask_First_Analytics_Signals::names_a_service($title, '/x/'), "Treated as a general page: {$title}");
+}
+$GLOBALS['healthcare']['posts'][42]->post_title = 'Anxiety treatment';
+healthcare_assert(! Ask_First_Analytics_Healthcare::is_service_page(42), 'The home page counts as general information');
+$GLOBALS['healthcare']['posts'][99] = new WP_Post(99, 'Anxiety treatment', 'anxiety');
+healthcare_assert(Ask_First_Analytics_Healthcare::is_service_page(99), 'A condition page is recognized without marking it');
+update_post_meta(99, Ask_First_Analytics_Healthcare::SERVICE_META_KEY, '0');
+healthcare_assert(! Ask_First_Analytics_Healthcare::is_service_page(99), 'The owner can correct a wrong guess');
+$GLOBALS['healthcare']['posts'][99] = new WP_Post(99, 'Living with anxiety', 'living-with-anxiety', post_type: 'post');
+delete_post_meta(99, Ask_First_Analytics_Healthcare::SERVICE_META_KEY);
+healthcare_assert(! Ask_First_Analytics_Healthcare::is_service_page(99), 'Blog posts count as general information');
+healthcare_assert(! Ask_First_Analytics_Healthcare::should_hold(['healthcare_service_page']), 'A service page does not pause the rest of the visit');
+healthcare_assert(! Ask_First_Analytics_Healthcare::should_hold(['healthcare_page_review_required', 'healthcare_request_data', 'healthcare_unreviewed_route']), 'Unreviewed pages, campaign links and archives do not pause the visit');
+healthcare_assert(Ask_First_Analytics_Healthcare::should_hold(['healthcare_form_content']), 'A page with a form pauses the visit');
 
 healthcare_reset();
 $GLOBALS['healthcare']['posts'][42]->post_content = '<!-- wp:block {"ref":99} /-->';
 healthcare_assert(Ask_First_Analytics_Healthcare::approve_post(42), 'Resolved public synced content can be reviewed');
-$GLOBALS['healthcare']['posts'][99]->post_content = '<form><input name="patient"></form>';
+$GLOBALS['healthcare']['posts'][99]->post_content = '<form><input name="patient" type="tel"></form>';
 healthcare_assert(! healthcare_allowed(), 'Forms introduced into synced content stay off');
 healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42), 'Synced forms cannot be approved');
 $GLOBALS['healthcare']['posts'][99]->post_content = '<!-- wp:block {"ref":42} /-->';
@@ -275,7 +326,7 @@ healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42), 'Missing s
 $GLOBALS['healthcare']['posts'][42]->post_content = 'INVALID_BLOCKS';
 healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42), 'Content parse failures fail closed');
 
-foreach (['<form></form>', '[unknown_dynamic_form]', '<!-- wp:acme/intake-form /-->', '<!-- wp:core/search /-->', '<iframe src="https://clientsecure.me/example"></iframe>', '<script>gtag("event", "patient")</script>'] as $markup) {
+foreach (['<form><textarea name="message"></textarea></form>', '<form><input type="radio" name="phq1"></form>', '[unknown_dynamic_form]', '<!-- wp:acme/intake-form /-->', '<!-- wp:core/search /-->', '<iframe src="https://clientsecure.me/example"></iframe>', '<script>gtag("event", "patient")</script>'] as $markup) {
     healthcare_reset();
     $GLOBALS['healthcare']['posts'][42]->post_content = $markup;
     healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42), 'Sensitive or dynamically rendered fixture cannot be approved: ' . $markup);
@@ -303,11 +354,11 @@ $GLOBALS['healthcare']['can_manage'] = true;
 Ask_First_Analytics_Healthcare::revoke_post(42);
 healthcare_assert(! healthcare_allowed(), 'Revocation immediately blocks collection');
 
-$old = ['consent_version' => 3, 'consent_contract_revision' => 1];
+$old = ['consent_version' => 3, 'consent_contract_revision' => 2];
 $new = Ask_First_Analytics_Consent_Revision::filter_option_update($old, $old);
-healthcare_assert(4 === $new['consent_version'] && 2 === $new['consent_contract_revision'], 'Legacy migration renews choices even without a baseline hash');
-$old = ['consent_contract_revision' => 2, 'healthcare_mode' => true];
-$new = ['consent_contract_revision' => 2, 'healthcare_mode' => false];
+healthcare_assert(4 === $new['consent_version'] && 3 === $new['consent_contract_revision'], 'Legacy migration renews choices even without a baseline hash');
+$old = ['consent_contract_revision' => 3, 'healthcare_mode' => true];
+$new = ['consent_contract_revision' => 3, 'healthcare_mode' => false];
 healthcare_assert(in_array('Healthcare collection restrictions changed', Ask_First_Analytics_Consent_Revision::change_reasons($old, $new), true), 'Switching collection modes renews choices');
 
 echo "\n{$checks} healthcare checks passed.\n";

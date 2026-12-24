@@ -17,6 +17,8 @@ final class Ask_First_Analytics_Settings
     public const OPTION_NAME = 'ask_first_analytics_settings';
     public const OPTION_GROUP = 'ask_first_analytics';
     public const PAGE_SLUG = 'ask-first-analytics';
+    // Settings are read before translations load, so the keys live apart from their labels.
+    private const GOOGLE_CHECKLIST = ['enhanced_measurement', 'google_signals', 'ads_links', 'user_data', 'retention'];
 
     /**
      * Registers administration hooks.
@@ -582,7 +584,7 @@ final class Ask_First_Analytics_Settings
     /** @return string[] */
     private static function checklist(mixed $value): array
     {
-        return array_values(array_intersect(array_keys(self::google_checklist()), array_filter((array) $value, 'is_string')));
+        return array_values(array_intersect(self::GOOGLE_CHECKLIST, array_filter((array) $value, 'is_string')));
     }
 
     /** Google-side switches this plugin cannot set or see. @return array<string, string> */

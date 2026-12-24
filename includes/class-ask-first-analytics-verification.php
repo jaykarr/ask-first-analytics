@@ -373,6 +373,7 @@ final class Ask_First_Analytics_Verification
             'schema' => 'afa-review-record-v1', 'exported_at' => gmdate('c'),
             'plugin_version' => ASK_FIRST_ANALYTICS_VERSION, 'site_origin' => self::site_origin(),
             'settings' => array_diff_key($settings, array_flip(['consent_revision_history'])),
+            'page_scope' => 'exclude' === $settings['service_pages'] ? 'conservative' : 'standard',
             'verification' => self::report($settings),
             'approved_pages' => Ask_First_Analytics_Healthcare::approved_posts(),
             'site_wide_confirmations' => Ask_First_Analytics_Healthcare::site_confirmations(),

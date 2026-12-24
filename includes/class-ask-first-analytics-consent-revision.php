@@ -150,6 +150,10 @@ final class Ask_First_Analytics_Consent_Revision
             $reasons[] = 'Logged-in visitors became eligible for analytics';
         }
 
+        if ('exclude' === ($old['service_pages'] ?? 'allow') && 'exclude' !== ($new['service_pages'] ?? 'allow')) {
+            $reasons[] = 'Service pages became eligible for analytics';
+        }
+
         $exclusion_fields = [
             'excluded_page_ids'      => 'A page exclusion was removed',
             'excluded_path_prefixes' => 'A path exclusion was removed',
@@ -282,6 +286,7 @@ final class Ask_First_Analytics_Consent_Revision
             'grant_button_label'    => (string) ($settings['grant_button_label'] ?? ''),
             'deny_button_label'     => (string) ($settings['deny_button_label'] ?? ''),
             'exclude_logged_in'     => ! empty($settings['exclude_logged_in']),
+            'service_pages'         => (string) ($settings['service_pages'] ?? 'allow'),
             'page_ids'              => array_values((array) ($settings['excluded_page_ids'] ?? [])),
             'path_prefixes'         => array_values((array) ($settings['excluded_path_prefixes'] ?? [])),
             'post_types'            => array_values((array) ($settings['excluded_post_types'] ?? [])),

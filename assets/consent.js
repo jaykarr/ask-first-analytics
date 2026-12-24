@@ -56,7 +56,7 @@
     try {
       return window.sessionStorage.getItem(key);
     } catch (error) {
-      return null;
+      return undefined;
     }
   }
 
@@ -160,7 +160,12 @@
   function readConsent() {
     var unknown = globalPrivacyControl() ? 'denied' : 'unknown';
     // Set when a withdrawal could not replace the stored grant. Only a newer grant outranks it.
-    var revokedAt = Number(sessionValue(revokedKey) || 0);
+    var revoked = sessionValue(revokedKey);
+    var revokedAt = Number(revoked || 0);
+    if (revoked === undefined) {
+      // Without session storage a failed withdrawal could not be remembered.
+      return 'denied';
+    }
 
     try {
       var record = JSON.parse(window.localStorage.getItem(config.storageKey) || 'null');
@@ -469,7 +474,7 @@
 
     return embedded || Array.from(document.forms).some(function (form) {
       return !root.contains(form) && String(form.getAttribute('action') || '').indexOf('wp-comments-post.php') === -1 &&
-        form.querySelector('textarea, input[type="tel"], input[type="password"], input[type="file"], input[type="date"]');
+        form.querySelector('textarea, input[type="tel"], input[type="password"], input[type="file"], input[type="date"], input[type="radio"]');
     });
   }
 
@@ -826,14 +831,14 @@
   if ('MutationObserver' in window) {
     var inspecting = false;
     new MutationObserver(function () {
-      if (!analyticsLoaded || pageBlocked || inspecting) {
+      if (!analyticsLoaded || pageBlocked) {
         return;
       }
       if (anotherGoogleTagExists()) {
         blockPage();
         return;
       }
-      if (healthcareMode) {
+      if (healthcareMode && !inspecting) {
         inspecting = true;
         window.setTimeout(function () {
           inspecting = false;

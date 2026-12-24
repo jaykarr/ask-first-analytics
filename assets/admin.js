@@ -492,6 +492,11 @@
         });
     });
 
+    document.querySelectorAll('form[data-afa-autosave]').forEach((form) => {
+        form.querySelector('[data-afa-autosave-button]')?.setAttribute('hidden', '');
+        form.addEventListener('change', () => form.requestSubmit());
+    });
+
     document.querySelectorAll('form[data-afa-confirm]').forEach((form) => {
         form.addEventListener('submit', (event) => {
             const message = form.getAttribute('data-afa-confirm');

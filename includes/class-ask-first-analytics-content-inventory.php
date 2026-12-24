@@ -117,7 +117,7 @@ final class Ask_First_Analytics_Content_Inventory
             }
             if ('exclude' === $settings['service_pages'] && Ask_First_Analytics_Healthcare::is_service_page($post->ID)) {
                 $blocked = true;
-                $reasons[] = __('Marked as a service page, and service pages are kept off.', 'ask-first-analytics');
+                $reasons[] = __('This is a service or condition page, and you leave those out.', 'ask-first-analytics');
             }
 
             $group = match (true) {
@@ -257,7 +257,7 @@ final class Ask_First_Analytics_Content_Inventory
             } elseif ('service' === $operation) {
                 update_post_meta($post_id, Ask_First_Analytics_Healthcare::SERVICE_META_KEY, '1');
             } elseif ('not_service' === $operation) {
-                delete_post_meta($post_id, Ask_First_Analytics_Healthcare::SERVICE_META_KEY);
+                update_post_meta($post_id, Ask_First_Analytics_Healthcare::SERVICE_META_KEY, '0');
             } elseif (('exclude' === $operation) !== in_array($post_id, $excluded, true)) {
                 $error = __('The change could not be saved. Try again.', 'ask-first-analytics');
             }

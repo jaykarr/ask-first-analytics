@@ -44,6 +44,8 @@ final class Ask_First_Analytics_Site_Check
             add_action($hook, [self::class, 'request_recheck'], 10, 0);
         }
         add_action('save_post', [self::class, 'handle_saved_post'], 30, 2);
+        // Fires only when a stored value really changed, such as switching analytics off.
+        add_action('update_option_' . Ask_First_Analytics_Settings::OPTION_NAME, [self::class, 'purge_page_caches'], 10, 0);
         add_action('deleted_post', [Ask_First_Analytics_Page_Policy::class, 'reset_cache'], 10, 0);
     }
 

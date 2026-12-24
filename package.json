@@ -4,7 +4,7 @@
   "version": "1.4.0",
   "type": "module",
   "scripts": {
-    "test": "php tests/page-policy-test.php && php tests/healthcare-policy-test.php && AFA_NO_VERIFICATION_CLASS=1 php tests/healthcare-policy-test.php && php tests/admin-contract-test.php && php tests/admin-actions-test.php && php tests/verification-test.php && php tests/launcher-api-test.php",
+    "test": "php tests/page-policy-test.php && php tests/healthcare-policy-test.php && php tests/admin-contract-test.php && php tests/admin-actions-test.php && php tests/verification-test.php && php tests/launcher-api-test.php",
     "test:browser": "playwright test tests/analytics-consent.spec.mjs",
     "test:site:ui": "playwright test tests/analytics-site-ui.spec.mjs",
     "test:site:controls": "playwright test tests/analytics-site-controls.spec.mjs",

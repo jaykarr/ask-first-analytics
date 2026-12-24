@@ -190,9 +190,23 @@ final class Ask_First_Analytics_Healthcare
         ];
     }
 
+    /**
+     * Whether a page describes care the practice provides. The owner's mark wins;
+     * without one, the title and address decide. Blog posts and the home page
+     * count as general information.
+     */
     public static function is_service_page(int $post_id): bool
     {
-        return '1' === (string) get_post_meta($post_id, self::SERVICE_META_KEY, true);
+        $mark = (string) get_post_meta($post_id, self::SERVICE_META_KEY, true);
+
+        if ('' !== $mark) {
+            return '1' === $mark;
+        }
+
+        $post = get_post($post_id);
+
+        return $post && 'post' !== $post->post_type && $post_id !== absint(get_option('page_on_front'))
+            && Ask_First_Analytics_Signals::names_a_service((string) $post->post_title, (string) wp_parse_url((string) get_permalink($post_id), PHP_URL_PATH));
     }
 
     /** @return string[] */
@@ -264,7 +278,7 @@ final class Ask_First_Analytics_Healthcare
             $reasons[] = 'healthcare_' . $finding['code'];
         }
 
-        if ('exclude' === (Ask_First_Analytics_Settings::get_stored_settings()['service_pages'] ?? 'allow') && self::is_service_page($post_id)) {
+        if ('exclude' === Ask_First_Analytics_Settings::get_stored_settings()['service_pages'] && self::is_service_page($post_id)) {
             $reasons[] = 'healthcare_service_page';
         }
 
