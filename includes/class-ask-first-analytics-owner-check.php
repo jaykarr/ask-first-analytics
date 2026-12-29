@@ -154,13 +154,28 @@ final class Ask_First_Analytics_Owner_Check
                 : __('Analytics is not allowed on the test page yet. Run the page check again, then retry.', 'ask-first-analytics'));
             return $results;
         }
+        if (empty($seen['before']['running'])) {
+            $add('fail', __('The banner did not start on your page. A speed or caching plugin may be delaying its script. In that plugin, exclude “ask-first-analytics” from delayed and combined JavaScript, clear the cache and run the check again.', 'ask-first-analytics'));
+            return $results;
+        }
 
         [] === $trackers('before')
             ? $add('pass', __('Before a choice: no known tracking service was contacted.', 'ask-first-analytics'))
             /* translators: %s: Names of tracking services. */
             : $add('fail', sprintf(__('Before a choice: your page contacted %s. Something else on your site loads it.', 'ask-first-analytics'), $names($trackers('before'))));
 
-        if (empty($seen['allowed']['tag_loaded'])) {
+        $stopped = (string) ($seen['allowed']['stopped'] ?? '');
+        $stop_reasons = [
+            'form'        => __('After Allow: analytics stayed off because a form, booking tool or portal appeared on the test page after it loaded. Remove it from that page, or stop including the page.', 'ask-first-analytics'),
+            'other_tag'   => __('After Allow: analytics stopped because another Google tag appeared on the test page after it loaded.', 'ask-first-analytics'),
+            'other_event' => __('After Allow: analytics stopped because another script on the test page tried to send its own event to Google.', 'ask-first-analytics'),
+            'address'     => __('After Allow: analytics stopped because a script changed the address of the test page.', 'ask-first-analytics'),
+            'storage'     => __('After Allow: this browser could not save the choice. Allow site data for this website, or use another browser.', 'ask-first-analytics'),
+        ];
+
+        if ('' !== $stopped && 'not_loaded' !== $stopped) {
+            $add('fail', $stop_reasons[$stopped] ?? __('After Allow: analytics stayed off on the test page. Run the page check again, then retry.', 'ask-first-analytics'));
+        } elseif (empty($seen['allowed']['tag_loaded'])) {
             $add('fail', __('After Allow: Google Analytics did not load. If you use an ad blocker or privacy browser, turn it off for this check and run it again.', 'ask-first-analytics'));
         } else {
             $others = array_diff($trackers('allowed'), ['google']);
@@ -174,7 +189,10 @@ final class Ask_First_Analytics_Owner_Check
         $payload = Ask_First_Analytics_Healthcare::payload($post_id);
 
         if ([] === $hits) {
-            $add('note', __('What Google received could not be read in this browser.', 'ask-first-analytics'));
+            // Some ad blockers swap Google's script for an empty one, which loads and counts nothing.
+            if ('' === $stopped && ! empty($seen['allowed']['tag_loaded'])) {
+                $add('fail', __('After Allow: Google Analytics loaded, but no visit was seen. An ad blocker can cause this. Turn it off for this site, or run the check in another browser.', 'ask-first-analytics'));
+            }
         } else {
             $wrong_id = false;
             $wrong_page = false;

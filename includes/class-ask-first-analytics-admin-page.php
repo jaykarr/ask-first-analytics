@@ -33,6 +33,57 @@ final class Ask_First_Analytics_Admin_Page
         );
     }
 
+    /**
+     * The way back to counting visits, in the order the steps unlock.
+     *
+     * @return array<string, array{title: string, done: bool, needs: array<string, string>}>
+     */
+    public static function path(array $settings, array $report): array
+    {
+        $steps = ['connect' => [__('Connect Google Analytics', 'ask-first-analytics'), ['measurement_id', 'privacy_policy']],
+            'page-check' => [__('Check your pages for other tracking code', 'ask-first-analytics'), ['site_kit_tag', 'site_check_required', 'site_check_problem', 'site_check_overdue']]];
+        if (! empty($settings['healthcare_mode'])) {
+            $steps['pages'] = [__('Include the pages you have reviewed', 'ask-first-analytics'), ['pages']];
+            $steps['browser-check'] = [__('Run the browser check', 'ask-first-analytics'), ['browser_check_required']];
+        }
+
+        $path = array_map(static function (array $step) use ($report): array {
+            $needs = array_intersect_key($report['blockers'], array_flip($step[1]));
+
+            return ['title' => $step[0], 'done' => [] === $needs, 'needs' => $needs];
+        }, $steps);
+        if (empty($settings['enabled'])) {
+            $path['turn-on'] = ['title' => __('Turn analytics on', 'ask-first-analytics'), 'done' => false, 'needs' => []];
+        }
+
+        return $path;
+    }
+
+    /** The first step that is not done. @param array<string, array{title: string, done: bool, needs: array<string, string>}> $path */
+    public static function current_step(array $path): string
+    {
+        return (string) array_key_first(array_filter($path, static fn (array $step): bool => ! $step['done']));
+    }
+
+    /**
+     * The next step as one sentence and a link, for messages outside the Status tab.
+     *
+     * @return array{text: string, url: string}
+     */
+    public static function next_action(array $settings, array $report): array
+    {
+        $path = self::path($settings, $report);
+        $current = self::current_step($path);
+
+        return '' === $current ? ['text' => '', 'url' => self::url('status')] : [
+            'text' => sprintf(
+                /* translators: 1: Step number, 2: Number of steps, 3: What to do. */
+                __('Step %1$d of %2$d: %3$s', 'ask-first-analytics'),
+                1 + (int) array_search($current, array_keys($path), true), count($path), $path[$current]['title']),
+            'url' => 'pages' === $current ? self::url('pages') : self::url('status') . '#afa-next',
+        ];
+    }
+
     /** @return array<string, string> */
     private static function tabs(): array
     {
@@ -166,7 +217,7 @@ final class Ask_First_Analytics_Admin_Page
         if (! empty($settings['enabled'])) {
             if (empty($report['ready'])) {
                 return ['label' => __('Paused', 'ask-first-analytics'), 'tone' => 'review',
-                    'description' => __('Analytics is switched on, but nothing is being counted until the items below are fixed. It then resumes by itself.', 'ask-first-analytics')];
+                    'description' => __('Analytics is switched on, but nothing is being counted until the steps below are done. It then resumes by itself.', 'ask-first-analytics')];
             }
             return ['label' => __('On', 'ask-first-analytics'), 'tone' => 'good',
                 'description' => __('Included pages count a visit when the visitor chooses Allow.', 'ask-first-analytics')];
@@ -226,17 +277,14 @@ final class Ask_First_Analytics_Admin_Page
 
     private static function render_status(array $settings, array $effective, array $report, array $state): void
     {
-        $needs = array_diff_key($report['blockers'], ['browser_check_required' => 1, 'site_check_required' => 1, 'site_check_problem' => 1, 'site_check_overdue' => 1]);
+        $path = [] === $report['blockers'] ? [] : self::path($settings, $report);
+        $current = self::current_step($path);
         self::panel_start($state['label'], $state['description']);
 
-        if ([] !== $needs) {
-            echo '<ul class="ul-disc">';
-            foreach ($needs as $need) {
-                echo '<li>' . esc_html($need) . '</li>';
-            }
-            echo '</ul>';
+        if ([] !== $path) {
+            self::render_path($settings, $report, $path, $current);
         }
-        if ($settings['healthcare_mode']) {
+        if ($settings['healthcare_mode'] && 'pages' !== $current) {
             $reviewed = count(Ask_First_Analytics_Healthcare::reviewed_ids());
             $waiting = $reviewed - (int) $report['approved_count'];
             echo '<p>' . esc_html(sprintf(
@@ -250,15 +298,58 @@ final class Ask_First_Analytics_Admin_Page
             echo ' <a href="' . esc_url(self::url('pages')) . '">' . esc_html__('Manage pages', 'ask-first-analytics') . '</a></p>';
         }
         self::panel_end();
-        self::render_check($settings, $report);
-        self::render_connect($settings, $report);
+        // The open step is shown inside the path, so its controls appear only once.
+        if ('page-check' !== $current) {
+            self::render_page_check($report);
+        }
+        if ([] === $path) {
+            self::render_browser_check($settings, $report);
+        }
+        self::render_switch($settings, $report, [] !== $path);
+        if ('connect' !== $current) {
+            self::render_connect($settings, $report);
+        }
     }
 
-    private static function render_connect(array $settings, array $report, bool $setup = false): void
+    /** @param array<string, array{title: string, done: bool, needs: array<string, string>}> $path */
+    private static function render_path(array $settings, array $report, array $path, string $current): void
+    {
+        echo '<ol class="afa-path">';
+        foreach ($path as $id => $step) {
+            $now = $id === $current;
+            echo '<li class="afa-path__step' . ($step['done'] ? ' is-done' : ($now ? ' is-current' : '')) . '"' . ($now ? ' id="afa-next" aria-current="step"' : '') . '>';
+            echo '<h3>' . esc_html($step['title']) . ' <span class="afa-path__state">'
+                . ($step['done'] ? esc_html__('Done', 'ask-first-analytics') : ($now ? esc_html__('Do this now', 'ask-first-analytics') : esc_html__('Later', 'ask-first-analytics'))) . '</span></h3>';
+            if ($now) {
+                // Both checks print their own findings below.
+                $needs = match ($id) {
+                    'browser-check' => [],
+                    'page-check'    => array_diff_key($step['needs'], ['site_check_required' => 1, 'site_check_problem' => 1]),
+                    'pages'         => [__('Only pages you have looked at can count visits. Open each one, then include it.', 'ask-first-analytics')],
+                    default         => $step['needs'],
+                };
+                foreach ($needs as $need) {
+                    echo '<p>' . esc_html($need) . '</p>';
+                }
+                match ($id) {
+                    'connect'       => self::render_connect($settings, $report, false, true),
+                    'page-check'    => self::page_check_body($report),
+                    'browser-check' => self::browser_check_body($settings, $report),
+                    default         => print('<p><a class="button button-primary" href="' . esc_url(self::url('pages')) . '">' . esc_html__('Choose pages', 'ask-first-analytics') . '</a></p>'),
+                };
+            }
+            echo '</li>';
+        }
+        echo '</ol>';
+    }
+
+    private static function render_connect(array $settings, array $report, bool $setup = false, bool $inline = false): void
     {
         $site_kit_id = (string) $report['site_kit']['measurement_id'];
         $policy = (string) get_privacy_policy_url();
-        self::panel_start(__('Connect Google Analytics', 'ask-first-analytics'));
+        if (! $inline) {
+            self::panel_start(__('Connect Google Analytics', 'ask-first-analytics'));
+        }
         self::form_start($setup ? self::url('setup', ['step' => 'appearance']) : '');
         ?>
         <div class="afa-field">
@@ -300,12 +391,27 @@ final class Ask_First_Analytics_Admin_Page
         <?php
         submit_button($setup ? __('Save and continue', 'ask-first-analytics') : __('Save', 'ask-first-analytics'));
         self::form_end();
-        self::panel_end();
+        if (! $inline) {
+            self::panel_end();
+        }
     }
 
     private static function render_check(array $settings, array $report): void
     {
-        $healthcare = $settings['healthcare_mode'];
+        self::render_page_check($report);
+        self::render_browser_check($settings, $report);
+        self::render_switch($settings, $report);
+    }
+
+    private static function render_page_check(array $report): void
+    {
+        self::panel_start(__('Page check', 'ask-first-analytics'), __('Loads your public pages the way a visitor would and looks for forms, portals and other tracking code. It runs again by itself every day and after changes.', 'ask-first-analytics'));
+        self::page_check_body($report);
+        self::panel_end();
+    }
+
+    private static function page_check_body(array $report): void
+    {
         $status = $report['site_status'];
         $run = Ask_First_Analytics_Site_Check::last_run();
         $current = $report['site_status_current'] && '' !== $status['result'];
@@ -316,7 +422,6 @@ final class Ask_First_Analytics_Admin_Page
                 : ['good', __('No other tracking code was found on the checked pages.', 'ask-first-analytics')],
             default                          => ['review', __('Something needs attention.', 'ask-first-analytics')],
         };
-        self::panel_start(__('Page check', 'ask-first-analytics'), __('Loads your public pages the way a visitor would and looks for forms, portals and other tracking code. It runs again by itself every day and after changes.', 'ask-first-analytics'));
         ?>
         <p><span class="afa-pill afa-pill--<?php echo esc_attr($tone); ?>"><?php echo esc_html($summary); ?></span>
             <?php if ($current) : ?><span class="description"><?php echo esc_html(self::ago((int) $status['checked_at'])); ?></span><?php endif; ?></p>
@@ -344,9 +449,6 @@ final class Ask_First_Analytics_Admin_Page
             </details>
         <?php endif; ?>
         <?php
-        self::panel_end();
-        self::render_browser_check($settings, $report);
-        self::render_switch($settings, $report);
     }
 
     private static function page_result(array $page): string
@@ -383,13 +485,20 @@ final class Ask_First_Analytics_Admin_Page
 
     private static function render_browser_check(array $settings, array $report): void
     {
+        self::panel_start(__('Browser check', 'ask-first-analytics'));
+        self::browser_check_body($settings, $report);
+        self::panel_end();
+    }
+
+    private static function browser_check_body(array $settings, array $report): void
+    {
         $record = Ask_First_Analytics_Owner_Check::record();
         $passed = Ask_First_Analytics_Owner_Check::passed($settings);
         $current = $passed || ($record['context'] ?? '') === Ask_First_Analytics_Site_Check::context(Ask_First_Analytics_Settings::get_effective_settings());
         $ready = array_intersect_key($report['blockers'], array_flip(['measurement_id', 'privacy_policy', 'pages', 'site_check_required', 'site_check_problem', 'site_check_overdue', 'site_kit_tag'])) === [];
         $passed = $current && ! empty($record['passed']);
-        self::panel_start(__('Browser check', 'ask-first-analytics'), __('Opens your site here as a new visitor, makes each choice and lists the tracking services your browser contacts. It sends one or two test visits to your Google Analytics.', 'ask-first-analytics'));
         ?>
+        <p class="afa-panel__intro"><?php echo esc_html(__('Opens your site here as a new visitor, makes each choice and lists the tracking services your browser contacts. It sends one or two test visits to your Google Analytics.', 'ask-first-analytics')); ?></p>
         <?php if ($current && [] !== $record) : ?>
             <p><span class="afa-pill afa-pill--<?php echo $passed ? 'good' : 'review'; ?>"><?php echo $passed ? esc_html__('Passed', 'ask-first-analytics') : esc_html__('Did not pass', 'ask-first-analytics'); ?></span>
                 <span class="description"><?php echo esc_html(self::ago((int) $record['checked_at'])); ?></span></p>
@@ -401,17 +510,17 @@ final class Ask_First_Analytics_Admin_Page
                 <?php endforeach; ?>
             </ul>
         <?php endif; ?>
+        <p><strong><?php esc_html_e('Before you start:', 'ask-first-analytics'); ?></strong> <?php esc_html_e('turn off any ad blocker for this site and reload this screen. In Brave or another privacy browser, turn off its shields too. A blocked Google tag makes the check fail.', 'ask-first-analytics'); ?></p>
         <div class="afa-check" data-afa-browser-check>
-            <button type="button" class="button" data-afa-start="<?php echo $ready ? '1' : '0'; ?>" disabled><?php echo $current && [] !== $record ? esc_html__('Run it again', 'ask-first-analytics') : esc_html__('Run the browser check', 'ask-first-analytics'); ?></button>
+            <button type="button" class="button<?php echo $ready && ! $passed ? ' button-primary' : ''; ?>" data-afa-start="<?php echo $ready ? '1' : '0'; ?>" disabled><?php echo $current && [] !== $record ? esc_html__('Run it again', 'ask-first-analytics') : esc_html__('Run the browser check', 'ask-first-analytics'); ?></button>
             <span data-afa-progress role="status"><?php echo $ready ? '' : esc_html__('Available once the page check is clear.', 'ask-first-analytics'); ?></span>
             <div data-afa-frame></div>
         </div>
         <p class="description"><?php esc_html_e('What it cannot tell you: it covers only the pages and browser used here, does not read everything inside a request, and says nothing about your legal obligations. The developer test in Advanced goes further.', 'ask-first-analytics'); ?></p>
         <?php
-        self::panel_end();
     }
 
-    private static function render_switch(array $settings, array $report): void
+    private static function render_switch(array $settings, array $report, bool $path_shown = false): void
     {
         $on = $settings['enabled'];
         self::panel_start($on ? __('Turn analytics off', 'ask-first-analytics') : __('Turn analytics on', 'ask-first-analytics'));
@@ -420,6 +529,8 @@ final class Ask_First_Analytics_Admin_Page
         <input type="hidden" name="<?php echo esc_attr(self::name('enabled')); ?>" value="<?php echo $on ? '0' : '1'; ?>">
         <?php if ($on) : ?>
             <p><?php esc_html_e('Stops counting for everyone. Your pages, wording and checks are kept.', 'ask-first-analytics'); ?></p>
+        <?php elseif ($path_shown) : ?>
+            <p><?php esc_html_e('Available once the steps above are done.', 'ask-first-analytics'); ?></p>
         <?php elseif ([] !== $report['blockers']) : ?>
             <p><?php esc_html_e('Still needed:', 'ask-first-analytics'); ?></p>
             <ul class="ul-disc"><?php foreach ($report['blockers'] as $blocker) : ?><li><?php echo esc_html($blocker); ?></li><?php endforeach; ?></ul>
@@ -432,6 +543,20 @@ final class Ask_First_Analytics_Admin_Page
         self::panel_end();
     }
 
+    /** Keeps the owner on the way back while they are on the Pages tab. */
+    private static function render_path_reminder(array $settings, array $report): void
+    {
+        if ([] === $report['blockers'] || empty($settings['enabled'])) {
+            return;
+        }
+        $next = self::next_action($settings, $report);
+        $here = isset($report['blockers']['pages']) && 'pages' === self::current_step(self::path($settings, $report));
+        echo '<div class="notice notice-warning inline afa-path-reminder"><p><strong>' . esc_html__('Analytics is paused.', 'ask-first-analytics') . '</strong> ' . esc_html($next['text']) . '.';
+        echo $here ? ' ' . esc_html__('Open the pages below, tick the ones you reviewed and include them.', 'ask-first-analytics')
+            : ' <a class="button button-primary" href="' . esc_url($next['url']) . '">' . esc_html__('Continue', 'ask-first-analytics') . '</a>';
+        echo '</p></div>';
+    }
+
     private static function render_pages(array $settings, bool $setup = false): void
     {
         $healthcare = $settings['healthcare_mode'];
@@ -440,6 +565,9 @@ final class Ask_First_Analytics_Admin_Page
             's'    => isset($_GET['s']) ? sanitize_text_field(wp_unslash((string) $_GET['s'])) : '',
             'type' => isset($_GET['content_type']) ? sanitize_key(wp_unslash((string) $_GET['content_type'])) : '',
         ];
+        if (! $setup) {
+            self::render_path_reminder($settings, $report);
+        }
         $first_run = $healthcare && [] === Ask_First_Analytics_Site_Check::last_run() && '' === $report['site_status']['result'];
         self::panel_start(
             $healthcare ? __('Which pages can count visits?', 'ask-first-analytics') : __('Which pages should stay off?', 'ask-first-analytics'),

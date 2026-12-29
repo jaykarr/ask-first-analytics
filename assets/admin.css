@@ -44,6 +44,19 @@
 .afa-details > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .afa-review-sections > fieldset { border: 1px solid var(--afa-line); border-radius: 4px; margin: 0 0 16px; padding: 14px 18px; }
 
+/* The way back to counting visits. */
+.afa-path { counter-reset: afa-step; list-style: none; margin: 0 0 14px; padding: 0; }
+.afa-path__step { border-left: 2px solid var(--afa-line); counter-increment: afa-step; margin: 0 0 0 13px; padding: 0 0 18px 28px; position: relative; }
+.afa-path__step:last-child { border-left-color: transparent; padding-bottom: 0; }
+.afa-path__step::before { background: #fff; border: 2px solid var(--afa-line); border-radius: 50%; box-sizing: border-box; content: counter(afa-step); font-weight: 600; height: 28px; left: -15px; line-height: 24px; position: absolute; text-align: center; top: 0; width: 28px; }
+.afa-path__step h3 { font-size: 14px; line-height: 28px; margin: 0; }
+.afa-path__step:not(.is-current) h3 { color: var(--afa-quiet); font-weight: 400; }
+.afa-path__step.is-current { scroll-margin-top: 48px; }
+.afa-path__step.is-current::before { background: #1d2327; border-color: #1d2327; color: #fff; }
+.afa-path__step.is-done::before { border-color: #116329; color: #116329; content: "\2713" / ""; }
+.afa-path__state { font-size: 12px; font-weight: 400; margin-left: 6px; }
+.is-current > h3 .afa-path__state { background: #fcf0c8; border-radius: 10px; color: #614200; font-weight: 600; padding: 2px 8px; }
+.afa-path-reminder .button { margin-left: 6px; vertical-align: baseline; }
 .afa-check { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 14px; }
 .afa-check iframe { background: #fff; border: 1px solid var(--afa-line); display: block; height: 320px; width: min(100%, 900px); }
 .afa-check [data-afa-frame]:not(:empty) { flex-basis: 100%; }

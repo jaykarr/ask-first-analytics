@@ -45,6 +45,7 @@
   // "Held" lasts for the browser session. "Blocked" is about this page view only.
   var held = false;
   var pageBlocked = false;
+  var blockReason = '';
   var syncingConsent = false;
   var ownedGtag = null;
   var ownedScript = null;
@@ -588,7 +589,7 @@
           return;
         }
         // Another script tried to add its own event. Nothing beyond the page view is allowed.
-        blockPage();
+        blockPage('other_event');
         return;
       }
       window.dataLayer.push(arguments);
@@ -628,7 +629,7 @@
     ownedScript.src = 'https://www.googletagmanager.com/gtag/js?id=' +
       encodeURIComponent(config.measurementId);
     ownedScript.dataset.askFirstAnalytics = 'true';
-    ownedScript.onerror = blockPage;
+    ownedScript.onerror = function () { blockPage('not_loaded'); };
     document.head.appendChild(ownedScript);
   }
 
@@ -720,9 +721,10 @@
     }
   }
 
-  function blockPage() {
+  function blockPage(reason) {
     if (!pageBlocked) {
       pageBlocked = true;
+      blockReason = reason;
       stopAnalytics(false);
     }
   }
@@ -765,7 +767,7 @@
       setSessionValue(revokedKey, String(Date.now()));
       // An open pop-up would hide the message below and block the page.
       dismissed = true;
-      blockPage();
+      blockPage('storage');
       renderState();
       announce(config.storageErrorNotice || '');
       return;
@@ -858,13 +860,28 @@
     }
   });
 
-  window.AskFirstAnalytics = Object.freeze({
+  // Lets the owner's browser check say what stopped analytics on the page it opened.
+  function stopReason() {
+    if (pageBlocked) {
+      return blockReason;
+    }
+    if (eligible()) {
+      return '';
+    }
+    return held ? 'held' : anotherGoogleTagExists() ? 'other_tag' : healthcareMode && sensitiveContentExists() ? 'form' : 'unknown';
+  }
+
+  var api = {
     getState: function () { return currentState; },
     getEffectiveState: function () { return effectivePermission() ? 'granted' : 'denied'; },
     isSuppressed: function () { return held; },
     suppress: holdAnalytics,
     openPreferences: openPreferences
-  });
+  };
+  if (config.checkMode) {
+    api.getStopReason = stopReason;
+  }
+  window.AskFirstAnalytics = Object.freeze(api);
 
   if (config.wpConsentApiActive) {
     document.addEventListener('wp_listen_for_consent_change', function (event) {
@@ -948,14 +965,14 @@
       var original = window.history[method];
       window.history[method] = function (state, unused, url) {
         if (url !== undefined && url !== null && pageAddress(url) !== initialPage) {
-          blockPage();
+          blockPage('address');
         }
         return original.apply(this, arguments);
       };
     });
     window.addEventListener('popstate', function () {
       if (pageAddress(window.location.href) !== initialPage) {
-        blockPage();
+        blockPage('address');
       }
     });
   }
@@ -966,7 +983,7 @@
         return;
       }
       if (anotherGoogleTagExists()) {
-        blockPage();
+        blockPage('other_tag');
         return;
       }
       if (healthcareMode && !inspecting) {
@@ -974,7 +991,7 @@
         window.setTimeout(function () {
           inspecting = false;
           if (sensitiveContentExists()) {
-            blockPage();
+            blockPage('form');
           }
         }, 50);
       }

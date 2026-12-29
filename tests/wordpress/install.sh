@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs a throwaway WordPress (SQLite, no MySQL needed) with this plugin linked in.
 # Usage: tests/wordpress/install.sh <directory> [WordPress version]
+# AFA_WITH_PLUGINS="google-site-kit wp-consent-api litespeed-cache" also adds the current releases from WordPress.org, not switched on.
 set -euo pipefail
 
 target="${1:?Give a directory for the test site.}"
@@ -27,6 +28,10 @@ fi
 sed -e "s#{SQLITE_IMPLEMENTATION_FOLDER_PATH}#$sqlite#g" -e "s#{SQLITE_PLUGIN}#sqlite-database-integration/load.php#g" \
   "$sqlite/db.copy" > "$target/site/wp-content/db.php"
 ln -s "$plugin" "$target/site/wp-content/plugins/ask-first-analytics"
+for slug in ${AFA_WITH_PLUGINS:-}; do
+  curl -fsSL -o "$target/download/$slug.zip" "https://downloads.wordpress.org/plugin/$slug.latest-stable.zip"
+  unzip -q "$target/download/$slug.zip" -d "$target/site/wp-content/plugins"
+done
 mkdir -p "$target/site/wp-content/mu-plugins"
 cp "$here/mu-plugin.php" "$target/site/wp-content/mu-plugins/afa-tests.php"
 

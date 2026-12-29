@@ -48,6 +48,7 @@ jobs:
     env:
       AFA_WP_URL: http://localhost:8099
       AFA_WP_DIR: /tmp/afa-site/site
+      AFA_WITH_PLUGINS: google-site-kit wp-consent-api litespeed-cache
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2

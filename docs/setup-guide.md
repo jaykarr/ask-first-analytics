@@ -68,8 +68,10 @@ included page, you can search for it, and **Download names, titles and addresses
   and lists the known tracking services your browser contacted. It sends one or
   two test visits to Google.
 
-Turn off ad blockers for the browser check. A blocked Google tag counts as a
-failure because nothing could be observed.
+Turn off ad blockers for the browser check and reload the screen first. A blocked
+Google tag, or one that loads and counts nothing, is a failure because nothing
+could be observed. If a speed plugin delays JavaScript, exclude
+`ask-first-analytics` from the delay.
 
 The browser check covers the pages it opened, in your browser, at that moment. It
 does not read everything inside a request and says nothing about legal
@@ -78,7 +80,8 @@ obligations. For a deeper, documented test see
 
 ## When analytics pauses
 
-The Status tab says why and links to the fix. WordPress also shows a notice, and
+The Status tab shows the steps back as one numbered path and opens the one to do
+now. WordPress also shows a notice, and
 one email goes to the site's administrator address.
 
 | Reason | What to do |

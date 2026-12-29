@@ -58,22 +58,19 @@ final class Ask_First_Analytics_Notices
     /**
      * What needs the owner's attention while analytics is switched on.
      *
-     * @return array{paused: string[], due: string[]}
+     * @return array{paused: string[], due: string[], next: array{text: string, url: string}}
      */
     public static function attention(): array
     {
         $settings = Ask_First_Analytics_Settings::get_effective_settings();
-        $paused = [];
         $due = [];
 
         if (empty($settings['enabled']) || empty($settings['healthcare_mode'])) {
-            return ['paused' => [], 'due' => []];
+            return ['paused' => [], 'due' => [], 'next' => ['text' => '', 'url' => '']];
         }
 
-        $labels = Ask_First_Analytics_Site_Check::pause_labels();
-        foreach (Ask_First_Analytics_Site_Check::pause_codes($settings) as $code) {
-            $paused[] = $labels[$code];
-        }
+        $report = Ask_First_Analytics_Diagnostics::configuration_report();
+        $paused = array_values($report['blockers']);
 
         $changed = [];
         $old = 0;
@@ -97,7 +94,7 @@ final class Ask_First_Analytics_Notices
             $due[] = sprintf(__('%d pages were last reviewed more than 90 days ago. They keep counting visits; look them over when you can.', 'ask-first-analytics'), $old);
         }
 
-        return ['paused' => $paused, 'due' => $due];
+        return ['paused' => $paused, 'due' => $due, 'next' => Ask_First_Analytics_Admin_Page::next_action($settings, $report)];
     }
 
     public static function render(): void
@@ -119,8 +116,8 @@ final class Ask_First_Analytics_Notices
 
         $attention = self::attention();
         if ([] !== $attention['paused']) {
-            self::notice('warning', array_merge([__('Analytics is paused.', 'ask-first-analytics')], $attention['paused']),
-                Ask_First_Analytics_Admin_Page::url('status'), __('Fix it', 'ask-first-analytics'));
+            self::notice('warning', [__('Analytics is paused.', 'ask-first-analytics'), $attention['next']['text'] . '.'],
+                $attention['next']['url'], __('Do this now', 'ask-first-analytics'));
         }
         if ([] !== $attention['due']) {
             self::notice('info', $attention['due'], Ask_First_Analytics_Admin_Page::url('pages'), __('Review pages', 'ask-first-analytics'));
@@ -170,7 +167,7 @@ final class Ask_First_Analytics_Notices
                 [] === $attention['paused'] ? __('[%s] Analytics pages to review', 'ask-first-analytics') : __('[%s] Analytics is paused', 'ask-first-analytics'),
                 wp_specialchars_decode((string) get_bloginfo('name'), ENT_QUOTES)
             ),
-            implode("\n\n", $lines) . "\n\n" . Ask_First_Analytics_Admin_Page::url([] === $attention['paused'] ? 'pages' : 'status')
+            implode("\n\n", $lines) . "\n\n" . ([] === $attention['paused'] ? Ask_First_Analytics_Admin_Page::url('pages') : $attention['next']['text'] . "\n" . $attention['next']['url'])
         );
     }
 

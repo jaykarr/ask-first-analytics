@@ -3,7 +3,7 @@
 declare(strict_types=1);
 define('ABSPATH', __DIR__ . '/');
 define('ASK_FIRST_ANALYTICS_DIR', dirname(__DIR__) . '/');
-define('ASK_FIRST_ANALYTICS_VERSION', '1.5.1');
+define('ASK_FIRST_ANALYTICS_VERSION', '1.5.2');
 $GLOBALS['options'] = [];
 $GLOBALS['transients'] = [];
 $GLOBALS['can_manage'] = true;
