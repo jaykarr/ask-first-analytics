@@ -52,6 +52,10 @@
             update();
         });
         rows.forEach((row) => row.addEventListener('change', update));
+        // Ticked while this script was still loading.
+        if (selectAll.checked) {
+            rows.forEach((row) => { row.checked = true; });
+        }
         update();
     });
 
@@ -195,20 +199,31 @@
                     return Object.fromEntries(['tid', 'dl', 'dt', 'dr', 'en'].map((key) => [key, query.get(key) || '']));
                 });
 
+            // Optimizers can hold the banner's script back until somebody moves the mouse, which never happens here.
+            const running = async () => {
+                for (let attempt = 0; attempt < 20 && ! frame.contentWindow.AskFirstAnalytics; attempt += 1) {
+                    await wait(500);
+                }
+
+                return Boolean(frame.contentWindow.AskFirstAnalytics);
+            };
+
             progress.textContent = messages.browserBefore;
             seen.before = await open(plan.included);
+            seen.before.running = Boolean(seen.before.opened) && await running();
 
-            if (seen.before.opened && seen.before.allowed) {
+            if (seen.before.opened && seen.before.allowed && seen.before.running) {
                 progress.textContent = messages.browserAllow;
                 frame.contentDocument.querySelector('#ask-first-analytics [data-afa-action="grant"]').click();
 
-                for (let attempt = 0; attempt < 20 && hits().length === 0; attempt += 1) {
+                for (let attempt = 0; attempt < 30 && hits().length === 0 && ! frame.contentWindow.AskFirstAnalytics.getStopReason(); attempt += 1) {
                     await wait(500);
                 }
                 await wait(1000);
                 seen.allowed = {
                     trackers: trackers(),
                     hits: hits(),
+                    stopped: frame.contentWindow.AskFirstAnalytics.getStopReason(),
                     tag_loaded: Boolean(frame.contentDocument.querySelector('script[data-ask-first-analytics]')) &&
                         frame.contentWindow.performance.getEntriesByType('resource').some((entry) => matches(entry.name, ['googletagmanager.com/gtag/js'])),
                 };
@@ -223,6 +238,7 @@
 
                 progress.textContent = messages.browserWithdraw;
                 await open(plan.included);
+                await running();
                 const reloaded = loaded();
                 const panel = frame.contentDocument.querySelector('[data-afa-preferences]');
                 frame.contentWindow.AskFirstAnalytics.openPreferences();

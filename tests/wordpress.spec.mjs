@@ -35,7 +35,7 @@ let cookies = [];
 
 function reset() {
   wp(`global $wpdb;
-    $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE 'ask_first_analytics%' OR option_name IN ('afa_test_head', 'afa_test_footer', 'afa_test_mail') OR option_name LIKE '%_transient_%afa_%' OR option_name LIKE '%_transient_%ask_first%'");
+    $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE 'ask_first_analytics%' OR option_name IN ('afa_test_head', 'afa_test_footer', 'afa_test_mail', 'afa_test_delay') OR option_name LIKE '%_transient_%afa_%' OR option_name LIKE '%_transient_%ask_first%'");
     $wpdb->query("DELETE FROM {$wpdb->postmeta} WHERE meta_key LIKE '_ask_first_analytics%'");
     wp_clear_scheduled_hook('ask_first_analytics_daily_check'); wp_clear_scheduled_hook('ask_first_analytics_check_step');
     return true;`);
@@ -60,7 +60,7 @@ function configure(settings = {}, pages = ['home', 'about', 'couples', 'approach
 }
 
 /** Serves a stand-in for Google that reports what it was asked to record. */
-async function mockGoogle(context, { block = false, events = [], advertising = false } = {}) {
+async function mockGoogle(context, { block = false, surrogate = false, events = [], advertising = false } = {}) {
   const hits = [];
   const other = [];
   await context.route(url => url.hostname !== new URL(base).hostname, async route => {
@@ -68,6 +68,9 @@ async function mockGoogle(context, { block = false, events = [], advertising = f
     if (/^(www|region1)\.google-analytics\.com$/.test(url.hostname)) {
       hits.push(Object.fromEntries(url.searchParams));
       return route.fulfill({ status: 204, body: '' });
+    }
+    if (url.hostname === 'www.googletagmanager.com' && surrogate) {
+      return route.fulfill({ contentType: 'text/javascript', body: '' });
     }
     if (url.hostname === 'www.googletagmanager.com' && !block) {
       return route.fulfill({
@@ -179,6 +182,7 @@ test.describe('Owner', () => {
 
   for (const [name, options, message] of [
     ['a blocked Google tag', { block: true }, 'Google Analytics did not load'],
+    ['a tag replaced by an ad blocker', { surrogate: true }, 'loaded, but no visit was seen'],
     ['Enhanced measurement left on', { events: ['scroll'] }, 'Turn off Enhanced measurement'],
     ['advertising features left on', { advertising: true }, 'Google Ads was also contacted']
   ]) {
@@ -192,6 +196,69 @@ test.describe('Owner', () => {
       await expect(page.locator('.afa-admin__header .afa-pill')).toHaveText('Paused');
     });
   }
+
+  for (const [name, setup, message] of [
+    ['a script delayed by a speed plugin', `update_option('afa_test_delay', '1');`, 'The banner did not start on your page.'],
+    ['a form added after loading', `update_option('afa_test_footer', '<script>setTimeout(() => document.body.insertAdjacentHTML("beforeend", "<form><textarea></textarea></form>"), 300)</script>');`, 'a form, booking tool or portal appeared'],
+    ['an event from another script', `update_option('afa_test_footer', '<script>setInterval(() => window.gtag && window.gtag("event", "x"), 200)</script>');`, 'tried to send its own event']
+  ]) {
+    test(`the browser check names ${name}`, async ({ context, page }) => {
+      configure();
+      await mockGoogle(context);
+      wp(`${setup} return true;`);
+      await page.goto(admin('status'));
+      await page.getByRole('button', { name: 'Run it again' }).click();
+      await expect(page.locator('.afa-results__fail').first()).toContainText(message, { timeout: 90000 });
+      await expect(page.locator('.afa-results')).not.toContainText('ad blocker');
+    });
+  }
+
+  test('the way back after an update from an older version is one numbered path', async ({ context, page }) => {
+    test.setTimeout(120000);
+    await mockGoogle(context);
+    // Switched on in an older version: no included pages and no checks.
+    reset();
+    wp(`$settings = Ask_First_Analytics_Settings::sanitize(['measurement_id' => 'G-TEST12345', 'appearance' => 'neutral']);
+      update_option('ask_first_analytics_settings', ['enabled' => true, 'setup_finished' => true] + $settings); return true;`);
+    const step = page.locator('.afa-path__step.is-current');
+    await page.goto(admin('status'));
+    await expect(page.locator('.afa-path__step')).toHaveCount(4);
+    await expect(step).toContainText('Include the pages you have reviewed', { timeout: 60000 });
+    await expect(page.locator('.afa-path__step.is-done')).toHaveCount(2);
+    await shot(page, 'path-pages');
+
+    await page.goto(`${base}/wp-admin/index.php`);
+    const notice = page.locator('.notice-warning', { hasText: 'Ask First Analytics' });
+    await expect(notice).toContainText('Step 3 of 4: Include the pages you have reviewed.');
+    await notice.getByRole('link', { name: 'Do this now' }).click();
+    await expect(page.locator('.afa-path-reminder')).toContainText('tick the ones you reviewed');
+    await page.locator('[data-afa-group="ready"]').getByLabel('Select all').check();
+    await page.locator('[data-afa-group="ready"]').getByRole('button', { name: 'Include the pages I reviewed' }).click();
+    await expect(page.locator('.afa-path-reminder')).toContainText('Step 4 of 4: Run the browser check.');
+    await shot(page, 'path-reminder');
+
+    await page.goto(`${base}/wp-admin/index.php`);
+    await expect(notice).toContainText('Step 4 of 4: Run the browser check.');
+    await notice.getByRole('link', { name: 'Do this now' }).click();
+    await expect(step).toContainText('turn off any ad blocker');
+    await expect(page.locator('[data-afa-browser-check]')).toHaveCount(1);
+    await shot(page, 'path-browser');
+    await step.getByRole('button', { name: 'Run the browser check' }).click();
+    await expect(page.locator('.afa-admin__header .afa-pill')).toHaveText('On', { timeout: 90000 });
+    await expect(page.locator('.afa-path')).toHaveCount(0);
+  });
+
+  test('a problem found later reopens its own step', async ({ page }) => {
+    configure();
+    wp(`update_option('afa_test_head', '<script>!function(){}();fbq("init","123");</script>'); Ask_First_Analytics_Site_Check::run_now(); return true;`);
+    await page.goto(admin('status'));
+    const step = page.locator('.afa-path__step.is-current');
+    await expect(step).toContainText('Meta Pixel code was found');
+    await expect(step.getByRole('button', { name: 'Check my pages now' })).toBeVisible();
+    await expect(page.locator('[data-afa-page-check]')).toHaveCount(1);
+    await expect(page.locator('.afa-path__step.is-done')).toHaveCount(3);
+    await shot(page, 'path-problem');
+  });
 
   test('a tracker added elsewhere pauses analytics, explains itself and recovers', async ({ context, page }) => {
     expect(configure()).toEqual([]);

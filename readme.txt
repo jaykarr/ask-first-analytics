@@ -4,7 +4,7 @@ Tags: analytics, google analytics, ga4, consent, privacy
 Requires at least: 6.8
 Tested up to: 7.0
 Requires PHP: 8.1
-Stable tag: 1.5.1
+Stable tag: 1.5.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -86,6 +86,11 @@ Every public page can count visits with its real title and address, after consen
 
 == Changelog ==
 
+= 1.5.2 =
+* When analytics is paused, the Status tab shows one numbered path with a single open step and its button. The dashboard notice and the Pages tab point to the same step.
+* The browser check mentions ad blockers before it starts, and says what stopped analytics: a delayed script, a form added after loading, another tag or another script's event.
+* The browser check no longer passes when Google's tag loads but no visit is seen.
+
 = 1.5.1 =
 * Fixed: consent settings printed by Site Kit's consent mode were mistaken for a second Google tag and paused analytics. They load nothing and are now accepted. A real second tag still pauses analytics.
 * The page check now shows the code it found, which plugin adds it where that is known, and where to turn it off.
@@ -145,6 +150,9 @@ Every public page can count visits with its real title and address, after consen
 * Deterministic browser and release-package tests.
 
 == Upgrade Notice ==
+
+= 1.5.2 =
+Clearer steps when analytics is paused. Nothing you set up needs to be repeated.
 
 = 1.5.1 =
 Fixes a false "Google tag code was found" warning on sites that use Site Kit's consent mode. Your pages are checked again automatically.

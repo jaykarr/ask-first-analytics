@@ -264,7 +264,7 @@ afa_assert(
 $settings = ['healthcare_mode' => true, 'measurement_id' => 'G-TEST'];
 $hit = ['tid' => 'G-TEST', 'dl' => 'https://site.test/analytics/page-7/', 'dt' => 'Public page 7', 'dr' => '', 'en' => 'page_view'];
 $good = [
-    'before'    => ['opened' => true, 'allowed' => true, 'trackers' => []],
+    'before'    => ['opened' => true, 'allowed' => true, 'running' => true, 'trackers' => []],
     'allowed'   => ['opened' => true, 'tag_loaded' => true, 'trackers' => ['google'], 'hits' => [$hit]],
     'excluded'  => ['opened' => true, 'trackers' => []],
     'held'      => ['opened' => true, 'trackers' => []],
@@ -276,6 +276,9 @@ afa_assert(! $verdict([]), 'Empty observations must fail.');
 foreach ([
     'A tracker before any choice'        => ['before' => ['trackers' => ['meta']] + $good['before']],
     'A blocked Google tag'               => ['allowed' => ['tag_loaded' => false] + $good['allowed']],
+    'A banner script that never started'  => ['before' => ['running' => false] + $good['before']],
+    'A tag that loaded but counted nothing' => ['allowed' => ['hits' => []] + $good['allowed']],
+    'Analytics stopped on the test page' => ['allowed' => ['stopped' => 'form'] + $good['allowed']],
     'Advertising requests after Allow'   => ['allowed' => ['trackers' => ['google', 'google_ads']] + $good['allowed']],
     'A real page address'                => ['allowed' => ['hits' => [['dl' => 'https://site.test/anxiety/'] + $hit]] + $good['allowed']],
     'A real page title'                  => ['allowed' => ['hits' => [['dt' => 'Anxiety'] + $hit]] + $good['allowed']],

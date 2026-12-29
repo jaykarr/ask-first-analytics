@@ -315,6 +315,17 @@ test against the real Google tag. Release notes for testing are in
 
 ## Changelog
 
+### 1.5.2
+
+- When analytics is paused, the Status tab shows one numbered path with a single
+  open step and its button. The dashboard notice and the Pages tab point to the
+  same step.
+- The browser check mentions ad blockers before it starts, and says what stopped
+  analytics: a delayed script, a form added after loading, another tag or
+  another script's event.
+- The browser check no longer passes when Google's tag loads but no visit is
+  seen.
+
 ### 1.5.1
 
 - Fixed: consent settings printed by Site Kit's consent mode were mistaken for a
