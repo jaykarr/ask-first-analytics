@@ -24,7 +24,7 @@ final class Ask_First_Analytics_Site_Check
     public const CRON_STEP = 'ask_first_analytics_check_step';
 
     /** Raise this when detection changes enough that every site should be checked again. */
-    private const GENERATION = 1;
+    private const GENERATION = 2;
     /** Unfinished rechecks and missed daily checks pause collection after these ages. */
     private const PENDING_LIMIT = 86400;
     private const MAX_AGE = 7 * 86400;
@@ -281,7 +281,7 @@ final class Ask_First_Analytics_Site_Check
         // Read before the request, so an edit made meanwhile leaves the page unchecked.
         $fingerprint = $post_id > 0 ? Ask_First_Analytics_Healthcare::fingerprint($post_id) : '';
         $result = $target + ['status' => 'unavailable', 'http_code' => 0, 'message' => '', 'findings' => [],
-            'trackers' => [], 'hosts' => [], 'ids' => [], 'signals' => [], 'afa_present' => false];
+            'trackers' => [], 'hosts' => [], 'ids' => [], 'signals' => [], 'evidence' => [], 'added_by' => [], 'afa_present' => false];
 
         $response = wp_safe_remote_get(add_query_arg('afa_page_check', (string) wp_rand(), $target['url']), [
             'timeout'     => 12,
@@ -365,11 +365,7 @@ final class Ask_First_Analytics_Site_Check
             if (empty($settings['healthcare_mode']) && 'google' !== $tracker) {
                 continue;
             }
-            $problems[] = sprintf(
-                /* translators: 1: Tracking service, 2: Number of pages, 3: Example address. */
-                __('%1$s code was found on %2$d checked pages, for example %3$s. Remove it from the plugin, theme or page that adds it.', 'ask-first-analytics'),
-                Ask_First_Analytics_Signals::tracker_label((string) $tracker), count($urls), $urls[0]
-            );
+            $problems[] = self::tracker_problem((string) $tracker, $urls, $run['pages']);
         }
 
         $status = self::status();
@@ -403,6 +399,51 @@ final class Ask_First_Analytics_Site_Check
         }
 
         return $now['result'];
+    }
+
+    /** Says what was found, who added it where that is known, and where to remove it. */
+    private static function tracker_problem(string $tracker, array $urls, array $pages): string
+    {
+        $evidence = '';
+        $added_by = [];
+        $checked = 0;
+        foreach ($pages as $page) {
+            $checked += 'checked' === $page['status'] ? 1 : 0;
+            if (in_array($tracker, (array) $page['trackers'], true)) {
+                $evidence = $evidence ?: (string) ($page['evidence'][$tracker] ?? '');
+                $added_by = array_merge($added_by, (array) ($page['added_by'] ?? []));
+            }
+        }
+        $parts = [sprintf(
+            /* translators: 1: Tracking service, 2: Number of pages, 3: Example address. */
+            __('%1$s code was found on %2$d checked pages, for example %3$s.', 'ask-first-analytics'),
+            Ask_First_Analytics_Signals::tracker_label($tracker), count($urls), $urls[0]
+        )];
+        if ('' !== $evidence) {
+            /* translators: %s: Start of the code that was found. */
+            $parts[] = sprintf(__('The code starts with “%s”.', 'ask-first-analytics'), $evidence);
+        }
+
+        $steps = [
+            'site_kit_analytics'   => __('Site Kit adds it. In Site Kit, open Settings, Connected Services, Analytics, Edit, and turn off “Place Google Analytics code”.', 'ask-first-analytics'),
+            'site_kit_tag_manager' => __('Site Kit adds it. In Site Kit, open Settings, Connected Services, Tag Manager, Edit, and turn off “Let Site Kit place code on your site”.', 'ask-first-analytics'),
+            'site_kit_ads'         => __('Site Kit adds it for Google Ads. In Site Kit, open Settings, Connected Services, Ads, and disconnect it.', 'ask-first-analytics'),
+        ];
+        $known = [];
+        foreach (in_array($tracker, ['google', 'google_ads'], true) ? array_unique($added_by) : [] as $name) {
+            /* translators: %s: Plugin name. */
+            $known[] = $steps[$name] ?? sprintf(__('The %s plugin adds it. Turn off tracking in its settings, or deactivate it.', 'ask-first-analytics'), $name);
+        }
+        if ([] !== $known) {
+            array_push($parts, ...$known);
+        } elseif (count($urls) >= $checked && $checked > 2) {
+            $parts[] = __('It is on every page, so look in your theme’s header and footer settings and in any plugin that adds code to all pages.', 'ask-first-analytics');
+        } else {
+            $parts[] = __('It is only on some pages, so look for a code or HTML block in the content of those pages. They are listed below.', 'ask-first-analytics');
+        }
+        $parts[] = __('Then clear your page cache and check again.', 'ask-first-analytics');
+
+        return implode(' ', $parts);
     }
 
     /**

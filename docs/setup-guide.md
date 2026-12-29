@@ -83,7 +83,7 @@ one email goes to the site's administrator address.
 
 | Reason | What to do |
 |---|---|
-| Another tracking service was found | Remove it, then **Check my pages now**. |
+| Another tracking service was found | The Status tab shows the code, who adds it where that is known, and where to turn it off. Clear your page cache, then **Check my pages now**. Site Kit's consent mode can stay on. |
 | The page check could not finish or is out of date | Run it again. Some hosts block a site from loading its own pages; ask them to allow loopback requests. |
 | Settings changed since the browser check | Run the browser check again. |
 | An included page changed | Only that page stops. Look at it under Pages and include it again. |

@@ -328,12 +328,12 @@ final class Ask_First_Analytics_Signals
     /**
      * Inspects HTML without executing it.
      *
-     * @return array{findings: array<int, array{code: string, detail: string}>, trackers: string[], hosts: string[], ids: string[], signals: string[], afa_present: bool}
+     * @return array{findings: array<int, array{code: string, detail: string}>, trackers: string[], hosts: string[], ids: string[], signals: string[], evidence: array<string, string>, added_by: string[], afa_present: bool}
      */
     public static function inspect_html(string $html): array
     {
         $result = ['findings' => [], 'trackers' => [], 'hosts' => [], 'ids' => [], 'signals' => [],
-            'afa_present' => str_contains($html, 'ask-first-analytics-config')];
+            'evidence' => [], 'added_by' => [], 'afa_present' => str_contains($html, 'ask-first-analytics-config')];
 
         if ('' === trim($html) || ! str_contains($html, '<')) {
             return $result;
@@ -360,11 +360,12 @@ final class Ask_First_Analytics_Signals
         if (str_contains($html, 'snippet added by Site Kit')) {
             $result['signals'][] = 'Site Kit marker';
         }
+        $evidence = [];
 
         foreach ($document->getElementsByTagName('script') as $script) {
             $type = strtolower(trim($script->getAttribute('type')));
             $source = $script->getAttribute('src');
-            $code = $script->textContent;
+            $code = self::without_consent_defaults($script->textContent);
             if ('ask-first-analytics-config' === $script->getAttribute('id')) {
                 $config = json_decode($code, true);
                 $ids[] = (string) ($config['measurementId'] ?? '');
@@ -378,11 +379,17 @@ final class Ask_First_Analytics_Signals
                 continue;
             }
             foreach (['src', 'data-src', 'data-rocket-src', 'data-lazy-src'] as $attribute) {
-                self::inspect_url($script->getAttribute($attribute), 'embed', $findings, $trackers, $hosts);
+                $url = $script->getAttribute($attribute);
+                self::inspect_url($url, 'embed', $findings, $trackers, $hosts);
+                $tracker = self::tracker_for_url($url);
+                if ('' !== $tracker) {
+                    $evidence[$tracker] ??= self::excerpt($url);
+                }
             }
             foreach (self::TRACKERS as $id => [, , $pattern]) {
-                if ('' !== $code && 1 === preg_match($pattern, $code)) {
+                if ('' !== $code && 1 === preg_match($pattern, $code, $match, PREG_OFFSET_CAPTURE)) {
                     $trackers[] = $id;
+                    $evidence[$id] ??= self::excerpt(substr($code, $match[0][1], 400));
                 }
             }
             preg_match_all('/\b(?:G|GT|GTM|AW)-[A-Z0-9]{4,}\b/', $source . "\n" . $code, $matches);
@@ -435,6 +442,8 @@ final class Ask_First_Analytics_Signals
             $result['signals'][] = 'Google Analytics request';
         }
 
+        $result['evidence'] = $evidence;
+        $result['added_by'] = self::added_by($html);
         $result['findings'] = self::unique($findings);
         $result['trackers'] = array_values(array_unique($trackers));
         $result['hosts'] = array_values(array_unique($hosts));
@@ -442,6 +451,40 @@ final class Ask_First_Analytics_Signals
         $result['signals'] = array_values(array_unique($result['signals']));
 
         return $result;
+    }
+
+    /**
+     * Consent plugins, such as Site Kit's consent mode, print consent defaults that load nothing.
+     * Whatever else a script does stays in the result and is still reported.
+     */
+    private static function without_consent_defaults(string $code): string
+    {
+        $rest = (string) preg_replace('/\bgtag\s*\(\s*(["\'])consent\1\s*,\s*(["\'])(?:default|update)\2\s*,\s*\{[^{}]*\}\s*\)/', '', $code, -1, $count);
+
+        return $count > 0 ? (string) preg_replace('/\bfunction\s+gtag\s*\(\s*\)/', '', $rest) : $code;
+    }
+
+    private static function excerpt(string $code): string
+    {
+        $code = trim((string) preg_replace('/\s+/', ' ', $code));
+
+        return strlen($code) > 100 ? (function_exists('mb_strcut') ? mb_strcut($code, 0, 100, 'UTF-8') : substr($code, 0, 100)) . '…' : $code;
+    }
+
+    /** Plugins that sign the Google code they add. @return string[] */
+    private static function added_by(string $html): array
+    {
+        $signatures = [
+            'Google Tag Manager snippet added by Site Kit' => 'site_kit_tag_manager',
+            'Google Tag Manager (noscript) snippet added by Site Kit' => 'site_kit_tag_manager',
+            'Google Analytics snippet added by Site Kit' => 'site_kit_analytics',
+            'Google Ads snippet added by Site Kit' => 'site_kit_ads',
+            'Google Tag Manager for WordPress by gtm4wp.com' => 'GTM4WP',
+            'by MonsterInsights' => 'MonsterInsights',
+            'by ExactMetrics' => 'ExactMetrics',
+        ];
+
+        return array_values(array_unique(array_filter($signatures, static fn (string $name, string $mark): bool => str_contains($html, $mark), ARRAY_FILTER_USE_BOTH)));
     }
 
     private static function inspect_url(string $url, string $kind, array &$findings, array &$trackers, array &$hosts): void

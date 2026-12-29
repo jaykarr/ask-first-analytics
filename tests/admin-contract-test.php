@@ -156,6 +156,18 @@ afa_assert(in_array('Site Kit marker', $inspection['signals'], true), 'A Site Ki
 afa_assert(['google'] === $inspection['trackers'], 'Site Kit code is a Google tag.', $inspection);
 afa_assert(in_array('G-SITEKIT', $inspection['ids'], true), 'The rendered measurement ID must be extracted.', $inspection);
 
+$consent_mode = "window.dataLayer = window.dataLayer || [];function gtag(){dataLayer.push(arguments);}\ngtag('consent', 'default', {\"ad_storage\":\"denied\",\"analytics_storage\":\"denied\",\"region\":[\"AT\",\"GB\"],\"wait_for_update\":500});\nwindow._googlesitekitConsents = {\"analytics_storage\":\"denied\"};";
+$inspection = $signals::inspect_html('<!-- Google tag (gtag.js) consent mode dataLayer added by Site Kit --><script id="google_gtagjs-js-consent-mode-data-layer">' . $consent_mode . '</script>');
+afa_assert([] === $inspection['trackers'] && [] === $inspection['signals'], 'Consent defaults on their own are not a tag.', $inspection);
+foreach (['gtag("config", "G-OTHER");', 'gtag("event", "x");', 'gtag("consent", "default", window.x);', 'var u="https://www.googletagmanager.com/gtag/js?id=G-OTHER";'] as $extra) {
+    $inspection = $signals::inspect_html('<script>' . $consent_mode . $extra . '</script>');
+    afa_assert(['google'] === $inspection['trackers'], 'Consent defaults must not hide anything else.', [$extra, $inspection]);
+}
+$inspection = $signals::inspect_html('<script>' . $consent_mode . '</script><!-- Google Analytics snippet added by Site Kit --><script src="https://www.googletagmanager.com/gtag/js?id=G-SITEKIT"></script>');
+afa_assert(['google'] === $inspection['trackers'] && ['site_kit_analytics'] === $inspection['added_by'], 'A real Site Kit tag is still found and named.', $inspection);
+afa_assert('https://www.googletagmanager.com/gtag/js?id=G-SITEKIT' === $inspection['evidence']['google'], 'The code that was found is kept for the owner.', $inspection);
+afa_assert(['google'] === $signals::inspect_html('<script>function gtag(){dataLayer.push(arguments);}</script>')['trackers'], 'A gtag function without consent defaults is still reported.');
+
 foreach ([
     'google'     => '<script>gtag("config", "G-INPAGE")</script>',
     'meta'       => '<script>!function(f){}(window);fbq("init","1");</script>',

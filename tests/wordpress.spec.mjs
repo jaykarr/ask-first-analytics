@@ -216,6 +216,27 @@ test.describe('Owner', () => {
     await expect(page.locator('.afa-admin__header .afa-pill')).toHaveText('On');
   });
 
+  test('Site Kit consent mode is accepted, and a real Site Kit tag is named with its fix', async ({ page }) => {
+    const consent = `<script id="google_gtagjs-js-consent-mode-data-layer">window.dataLayer = window.dataLayer || [];function gtag(){dataLayer.push(arguments);}
+      gtag('consent', 'default', {"analytics_storage":"denied","region":["AT","GB"],"wait_for_update":500});</script>`;
+    const head = html => wp(`update_option('afa_test_head', base64_decode('${Buffer.from(html).toString('base64')}')); Ask_First_Analytics_Site_Check::run_now(); return true;`);
+    expect(configure()).toEqual([]);
+    head(consent);
+    await page.goto(admin('status'));
+    await expect(page.locator('.afa-admin__header .afa-pill')).toHaveText('On');
+
+    head(`${consent}<!-- Google Analytics snippet added by Site Kit --><script async src="https://www.googletagmanager.com/gtag/js?id=G-OTHER1"></script>`);
+    await page.goto(admin('status'));
+    await expect(page.locator('.afa-admin__header .afa-pill')).toHaveText('Paused');
+    await expect(page.locator('.afa-admin')).toContainText('The code starts with “https://www.googletagmanager.com/gtag/js?id=G-OTHER1”.');
+    await expect(page.locator('.afa-admin')).toContainText('turn off “Place Google Analytics code”');
+    await shot(page, 'status-named-source');
+
+    head('<script>gtag("config", "G-OTHER2")</script>');
+    await page.goto(admin('status'));
+    await expect(page.locator('.afa-admin')).toContainText('It is on every page');
+  });
+
   test('something on every page is answered once', async ({ page }) => {
     reset();
     wp(`update_option('afa_test_footer', '<a href="https://example.clientsecure.me/">Client portal</a>');
