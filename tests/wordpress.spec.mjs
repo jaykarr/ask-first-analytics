@@ -228,7 +228,7 @@ test.describe('Owner', () => {
     head(`${consent}<!-- Google Analytics snippet added by Site Kit --><script async src="https://www.googletagmanager.com/gtag/js?id=G-OTHER1"></script>`);
     await page.goto(admin('status'));
     await expect(page.locator('.afa-admin__header .afa-pill')).toHaveText('Paused');
-    await expect(page.locator('.afa-admin')).toContainText('It starts with: https://www.googletagmanager.com/gtag/js?id=G-OTHER1');
+    await expect(page.locator('.afa-admin')).toContainText('The code starts with “https://www.googletagmanager.com/gtag/js?id=G-OTHER1”.');
     await expect(page.locator('.afa-admin')).toContainText('turn off “Place Google Analytics code”');
     await shot(page, 'status-named-source');
 

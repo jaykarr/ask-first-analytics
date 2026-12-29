@@ -421,7 +421,7 @@ final class Ask_First_Analytics_Site_Check
         )];
         if ('' !== $evidence) {
             /* translators: %s: Start of the code that was found. */
-            $parts[] = sprintf(__('It starts with: %s', 'ask-first-analytics'), $evidence);
+            $parts[] = sprintf(__('The code starts with “%s”.', 'ask-first-analytics'), $evidence);
         }
 
         $steps = [
