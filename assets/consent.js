@@ -507,11 +507,22 @@
     }
   }
 
+  // Consent plugins, such as Site Kit's consent mode, queue consent defaults without loading any tag.
+  function onlyConsentIsQueued() {
+    return Array.isArray(window.dataLayer) && window.dataLayer.length > 0 &&
+      window.dataLayer.push === Array.prototype.push &&
+      window.dataLayer.every(function (entry) {
+        return entry && entry[0] === 'consent' && (entry[1] === 'default' || entry[1] === 'update');
+      });
+  }
+
   function anotherGoogleTagExists() {
-    if ((typeof window.gtag === 'function' && window.gtag !== ownedGtag) ||
-      (!analyticsLoaded && window.dataLayer &&
-        (!Array.isArray(window.dataLayer) || window.dataLayer.length || window.dataLayer.push !== Array.prototype.push))) {
-      return true;
+    if (analyticsLoaded || !onlyConsentIsQueued()) {
+      if ((typeof window.gtag === 'function' && window.gtag !== ownedGtag) ||
+        (!analyticsLoaded && window.dataLayer &&
+          (!Array.isArray(window.dataLayer) || window.dataLayer.length || window.dataLayer.push !== Array.prototype.push))) {
+        return true;
+      }
     }
     return Array.from(document.scripts).some(function (script) {
       if (script === ownedScript) {
@@ -568,8 +579,14 @@
     analyticsLoaded = true;
     window['ga-disable-' + config.measurementId] = false;
     window.dataLayer = window.dataLayer || [];
+    // Only consent commands can be waiting here. This plugin sets its own, so nothing else decides for its tag.
+    window.dataLayer.length = 0;
     ownedGtag = function () {
       if (healthcareMode && !bootstrapping) {
+        if (arguments[0] === 'consent') {
+          // A consent plugin repeating the visitor's choice. Ignored: it cannot widen what was set below.
+          return;
+        }
         // Another script tried to add its own event. Nothing beyond the page view is allowed.
         blockPage();
         return;

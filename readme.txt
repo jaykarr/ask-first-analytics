@@ -4,7 +4,7 @@ Tags: analytics, google analytics, ga4, consent, privacy
 Requires at least: 6.8
 Tested up to: 7.0
 Requires PHP: 8.1
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -86,6 +86,10 @@ Every public page can count visits with its real title and address, after consen
 
 == Changelog ==
 
+= 1.5.1 =
+* Fixed: consent settings printed by Site Kit's consent mode were mistaken for a second Google tag and paused analytics. They load nothing and are now accepted. A real second tag still pauses analytics.
+* The page check now shows the code it found, which plugin adds it where that is known, and where to turn it off.
+
 = 1.5.0 =
 * Font, text size, corners and shadow follow your site, and you can change each one.
 * New layouts: top bar and centered pop-up.
@@ -141,6 +145,9 @@ Every public page can count visits with its real title and address, after consen
 * Deterministic browser and release-package tests.
 
 == Upgrade Notice ==
+
+= 1.5.1 =
+Fixes a false "Google tag code was found" warning on sites that use Site Kit's consent mode. Your pages are checked again automatically.
 
 = 1.5.0 =
 More ways to style the banner. Nobody is asked again. Open Appearance and save once to pick up your site's text size and shadow.

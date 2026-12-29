@@ -1337,6 +1337,43 @@ test.describe('Restricted healthcare collection', () => {
     });
   }
 
+  /** What Site Kit's consent mode prints, plus the listener it loads. */
+  const siteKitConsentMode = () => {
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function gtag() { window.dataLayer.push(arguments); };
+    window.gtag('consent', 'default', { ad_storage: 'denied', analytics_storage: 'denied', region: ['AT', 'GB'], wait_for_update: 500 });
+    document.addEventListener('wp_listen_for_consent_change', event => {
+      window.__siteKitUpdates = (window.__siteKitUpdates || 0) + 1;
+      window.gtag('consent', 'update', { analytics_storage: event.detail.statistics === 'allow' ? 'granted' : 'denied', ad_storage: 'granted' });
+    });
+  };
+
+  test('consent defaults from Site Kit neither block collection nor change what is allowed', async ({ context, page }) => {
+    await installWpConsentApi(context);
+    await context.addInitScript(siteKitConsentMode);
+    const requests = await openHarness(page, { healthcareMode: true, wpConsentApiActive: true });
+    expect(requests).toEqual([]);
+    await page.getByRole('button', { name: 'Allow analytics' }).click();
+    await page.waitForFunction(() => window.__askFirstAnalyticsMockProcessed === true);
+    expect(await page.evaluate(() => window.__siteKitUpdates)).toBeGreaterThan(0);
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('wp_listen_for_consent_change', { detail: { statistics: 'allow' } })));
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.AskFirstAnalytics.getEffectiveState())).toBe('granted');
+    expect(requests.filter(url => url.includes('/g/collect'))).toHaveLength(1);
+    const consent = await page.evaluate(() => window.dataLayer.map(entry => Array.from(entry)).filter(entry => entry[0] === 'consent'));
+    expect(consent.map(entry => entry[1])).toEqual(['default', 'update']);
+    expect(consent.every(entry => entry[2].ad_storage === 'denied' && !entry[2].region)).toBe(true);
+  });
+
+  test('consent defaults do not excuse a configured tag beside them', async ({ context, page }) => {
+    await storeGrant(context);
+    await context.addInitScript(siteKitConsentMode);
+    await context.addInitScript(() => window.gtag('config', 'G-OTHER'));
+    const requests = await openHarness(page, { healthcareMode: true });
+    await waitForDenied(page);
+    expect(requests).toEqual([]);
+  });
+
   test('later custom gtag events are refused before their parameters enter the queue', async ({ context, page }) => {
     await storeGrant(context);
     const requests = await openHarness(page, { healthcareMode: true });

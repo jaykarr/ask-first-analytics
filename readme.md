@@ -315,6 +315,14 @@ test against the real Google tag. Release notes for testing are in
 
 ## Changelog
 
+### 1.5.1
+
+- Fixed: consent settings printed by Site Kit's consent mode were mistaken for a
+  second Google tag, both by the page check and in the visitor's browser. They
+  load nothing and are now accepted. A real second tag still pauses analytics.
+- The page check shows the code it found, which plugin adds it where that is
+  known, and where to turn it off.
+
 ### 1.5.0
 
 - Font, text size, corners and shadow follow the site, and each can be changed on
