@@ -3,6 +3,7 @@
  * tests/wordpress/install.sh, start it, then set AFA_WP_DIR and AFA_WP_URL.
  */
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -576,6 +577,133 @@ test.describe('Owner', () => {
       }
     });
   }
+});
+
+// The real plugins from WordPress.org, installed with AFA_WITH_PLUGINS="google-site-kit wp-consent-api litespeed-cache".
+test.describe('Next to the real Site Kit', () => {
+  test.skip(!directory || !['google-site-kit', 'wp-consent-api'].every(slug => existsSync(path.join(directory, 'wp-content/plugins', slug))),
+    'Install the test site with AFA_WITH_PLUGINS.');
+  const files = `['google-site-kit/google-site-kit.php', 'wp-consent-api/wp-consent-api.php']`;
+
+  /** Site Kit with Analytics connected, as its own settings screens save it. */
+  const siteKit = ({ consentMode = true, snippet = false }) => wp(`
+    update_option('googlesitekit_active_modules', ['analytics-4']);
+    update_option('googlesitekit_consent_mode', ['enabled' => ${consentMode}, 'regions' => ['AT', 'GB']]);
+    update_option('googlesitekit_analytics-4_settings', ['accountID' => '1', 'propertyID' => '2', 'webDataStreamID' => '3', 'measurementID' => 'G-TEST12345', 'useSnippet' => ${snippet}]);
+    return true;`);
+  const pageCheck = () => wp('Ask_First_Analytics_Site_Check::run_now(); return true;');
+  const html = async page => (await page.request.get(`${base}/about/`)).text();
+
+  test.beforeAll(() => {
+    expect(wp(`$result = activate_plugins(${files}); return is_wp_error($result) ? $result->get_error_message() : $result;`)).toBe(true);
+  });
+  test.afterAll(() => {
+    wp(`deactivate_plugins(${files}); foreach (['active_modules', 'consent_mode', 'analytics-4_settings'] as $name) { delete_option("googlesitekit_$name"); } return true;`);
+  });
+
+  for (const consentMode of [true, false]) {
+    test(`both checks pass with consent mode ${consentMode ? 'on' : 'off'}, and one Allow is one neutral visit`, async ({ context, page, browser }) => {
+      test.setTimeout(120000);
+      siteKit({ consentMode });
+      expect(configure()).toEqual([]);
+      expect((await html(page)).includes('google_gtagjs-js-consent-mode-data-layer')).toBe(consentMode);
+      await signIn(context);
+      await mockGoogle(context);
+      await page.goto(admin('status'));
+      await page.getByRole('button', { name: 'Run it again' }).click();
+      await expect(page.locator('.afa-results')).toBeVisible({ timeout: 90000 });
+      expect(await page.locator('.afa-results__fail').allTextContents()).toEqual([]);
+      await expect(page.locator('.afa-admin__header .afa-pill')).toHaveText('On');
+
+      const visitor = await browser.newContext();
+      const google = await mockGoogle(visitor);
+      const visit = await visitor.newPage();
+      await visit.goto(`${base}/couples/`);
+      await settle(visit);
+      expect([google.hits, google.other]).toEqual([[], []]);
+      await allow(visit);
+      await expect.poll(() => google.hits.length).toBe(1);
+      // Another plugin announcing a choice makes Site Kit send a consent update.
+      await visit.evaluate(() => window.wp_set_consent('statistics', 'allow'));
+      await settle(visit);
+      expect(google.hits.map(hit => [hit.en, hit.dt, hit.dl, hit.dr])).toEqual([
+        ['page_view', `Public page ${ids.couples}`, `${base}/analytics/page-${ids.couples}/`, '']]);
+      await visit.goto(`${base}/about/`);
+      await expect.poll(() => google.hits.length).toBe(2);
+
+      await visit.evaluate(() => window.AskFirstAnalytics.openPreferences());
+      await visit.getByRole('radio', { name: 'Off', exact: true }).check();
+      await visit.getByRole('button', { name: 'Save choice' }).click();
+      await settle(visit);
+      await visit.goto(`${base}/couples/`);
+      await settle(visit);
+      expect(google.hits).toHaveLength(2);
+      expect(google.other).toEqual([]);
+      expect((await visitor.cookies()).filter(cookie => cookie.name.startsWith('_ga'))).toEqual([]);
+      await visitor.close();
+    });
+  }
+
+  test('its own Analytics code pauses this plugin, is named with its fix, and clears once turned off', async ({ context, page }) => {
+    siteKit({ consentMode: true });
+    expect(configure()).toEqual([]);
+    siteKit({ consentMode: true, snippet: true });
+    pageCheck();
+    await signIn(context);
+    await page.goto(admin('status'));
+    await expect(page.locator('.afa-admin__header .afa-pill')).toHaveText('Paused');
+    await expect(page.locator('.afa-path__step.is-current')).toContainText('Site Kit');
+    await expect(page.locator('.afa-path__step.is-current')).toContainText('turn off “Place Google Analytics code”');
+    await shot(page, 'site-kit-own-code');
+    siteKit({ consentMode: true });
+    pageCheck();
+    await page.goto(admin('status'));
+    await expect(page.locator('.afa-admin__header .afa-pill')).toHaveText('On');
+  });
+});
+
+test.describe('Behind the real LiteSpeed Cache', () => {
+  test.skip(!directory || !existsSync(path.join(directory, 'wp-content/plugins/litespeed-cache')), 'Install the test site with AFA_WITH_PLUGINS.');
+  const file = 'litespeed-cache/litespeed-cache.php';
+  const optimize = (combine, defer) => wp(`foreach (['optm-js_min' => 1, 'optm-js_comb' => ${combine}, 'optm-js_comb_ext_inl' => ${combine}, 'optm-js_defer' => ${defer}] as $name => $value) { update_option("litespeed.conf.$name", $value); } return true;`);
+  const runCheck = async page => {
+    await page.goto(admin('status'));
+    await page.getByRole('button', { name: 'Run it again' }).click();
+    await expect(page.locator('.afa-results')).toBeVisible({ timeout: 90000 });
+  };
+
+  test.beforeAll(() => { expect(wp(`return activate_plugin('${file}') === null;`)).toBe(true); });
+  test.afterAll(() => { optimize(0, 0); wp(`deactivate_plugins('${file}'); return true;`); });
+
+  test('combined and deferred scripts still pass the check and count one visit', async ({ context, page, browser }) => {
+    test.setTimeout(120000);
+    optimize(1, 1);
+    expect(configure()).toEqual([]);
+    expect(await (await page.request.get(`${base}/about/`)).text()).toContain('data-optimized="1"');
+    await signIn(context);
+    await mockGoogle(context);
+    await runCheck(page);
+    expect(await page.locator('.afa-results__fail').allTextContents()).toEqual([]);
+    const visitor = await browser.newContext();
+    const google = await mockGoogle(visitor);
+    const visit = await visitor.newPage();
+    await visit.goto(`${base}/couples/`);
+    await settle(visit);
+    expect(google.hits).toEqual([]);
+    await allow(visit);
+    await expect.poll(() => google.hits.map(hit => hit.dt)).toEqual([`Public page ${ids.couples}`]);
+    await visitor.close();
+  });
+
+  test('delayed scripts are named by the check', async ({ context, page }) => {
+    optimize(0, 2);
+    configure();
+    await signIn(context);
+    await mockGoogle(context);
+    await runCheck(page);
+    await expect(page.locator('.afa-results__fail').first()).toContainText('The banner did not start on your page.');
+    await shot(page, 'litespeed-delayed');
+  });
 });
 
 test.describe('Visitor', () => {

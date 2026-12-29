@@ -238,16 +238,19 @@
 
                 progress.textContent = messages.browserWithdraw;
                 await open(plan.included);
-                await running();
-                const reloaded = loaded();
-                const panel = frame.contentDocument.querySelector('[data-afa-preferences]');
-                frame.contentWindow.AskFirstAnalytics.openPreferences();
-                panel.querySelector('input[value="denied"]').checked = true;
-                panel.requestSubmit();
-                await reloaded;
-                seen.withdrawn = look();
-                seen.withdrawn.state = frame.contentWindow.AskFirstAnalytics.getState();
-                seen.withdrawn.cookies = (frame.contentDocument.cookie.match(/(?:^|; )_ga(?:_[^=]*)?=/g) || []).length;
+                // A delayed script can start on one page and not on the next.
+                seen.before.running = await running();
+                if (seen.before.running) {
+                    const reloaded = loaded();
+                    const panel = frame.contentDocument.querySelector('[data-afa-preferences]');
+                    frame.contentWindow.AskFirstAnalytics.openPreferences();
+                    panel.querySelector('input[value="denied"]').checked = true;
+                    panel.requestSubmit();
+                    await reloaded;
+                    seen.withdrawn = look();
+                    seen.withdrawn.state = frame.contentWindow.AskFirstAnalytics.getState();
+                    seen.withdrawn.cookies = (frame.contentDocument.cookie.match(/(?:^|; )_ga(?:_[^=]*)?=/g) || []).length;
+                }
             }
 
             forget(plan.storageKey);
