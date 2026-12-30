@@ -12,9 +12,10 @@ defined('ABSPATH') || exit;
 /**
  * Decides whether one page is reviewed public content.
  *
- * Only the page's own content, address and template can make a review stale.
- * Everything around it (header, footer, plugins, theme) is covered by the
- * automatic site check, which stores its result per page.
+ * An included page stays included when it is edited. The edit is flagged for the
+ * owner. Only something that may never be measured, such as a form, a portal
+ * embed or a password, stops the page. The automatic site check looks for these
+ * in the delivered page and stores its result per page.
  */
 final class Ask_First_Analytics_Healthcare
 {
@@ -88,6 +89,11 @@ final class Ask_First_Analytics_Healthcare
             return false;
         }
 
+        // A page that was off starts from a check of its present version.
+        if (! self::is_approved($post_id) && (self::rendered_check($post_id)['fingerprint'] ?? '') !== $fingerprint) {
+            delete_post_meta($post_id, self::RENDERED_META_KEY);
+        }
+
         update_post_meta($post_id, self::META_KEY, [
             'fingerprint' => $fingerprint,
             'reviewer'    => get_current_user_id(),
@@ -109,7 +115,13 @@ final class Ask_First_Analytics_Healthcare
         Ask_First_Analytics_Page_Policy::reset_cache();
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * The review on file and what it means now: "unreviewed", "approved" (counts
+     * visits) or "stale" (included before, stopped now). An approved page can
+     * still need a look: see "content_changed" and "new_findings".
+     *
+     * @return array<string, mixed>
+     */
     public static function review_for_post(int $post_id): array
     {
         $stored = get_post_meta($post_id, self::META_KEY, true);
@@ -124,22 +136,37 @@ final class Ask_First_Analytics_Healthcare
         $valid_date = $date instanceof DateTimeImmutable && $date->format(DATE_ATOM) === $reviewed_at && $date->getTimestamp() <= time();
         // An unreviewed page needs no content hash.
         $current = '' === $fingerprint ? '' : self::fingerprint($post_id);
-        $matches = false !== $reviewer && $valid_date && '' !== $fingerprint && '' !== $current && hash_equals($fingerprint, $current);
+        $valid = false !== $reviewer && $valid_date && '' !== $fingerprint && '' !== $current;
+        $confirmed = $valid ? array_values(array_filter((array) ($stored['confirmed'] ?? []), 'is_string')) : [];
+        $new_findings = $valid ? self::unconfirmed($post_id, $confirmed) : [];
         $status = '' === $fingerprint ? 'unreviewed' : 'stale';
 
-        if ($matches && self::is_public_content($post_id) && [] === self::unconfirmed($post_id, (array) ($stored['confirmed'] ?? []))) {
+        if ($valid && self::is_public_content($post_id) && [] === array_filter($new_findings, [self::class, 'is_blocking'])) {
             $status = 'approved';
         }
 
         return [
             'status'              => $status,
-            'content_changed'     => '' !== $fingerprint && ! $matches,
+            'content_changed'     => '' !== $fingerprint && ! hash_equals($fingerprint, $current),
+            'new_findings'        => $new_findings,
             'fingerprint'         => $fingerprint,
             'current_fingerprint' => $current,
             'reviewer'            => false === $reviewer ? 0 : $reviewer,
             'reviewed_at'         => $reviewed_at,
-            'confirmed'           => $matches ? array_values(array_filter((array) ($stored['confirmed'] ?? []), 'is_string')) : [],
+            'confirmed'           => $confirmed,
         ];
+    }
+
+    /** Whether an included page keeps counting but has something new for the owner to look at. */
+    public static function needs_look(array $review): bool
+    {
+        return 'approved' === $review['status'] && ($review['content_changed'] || [] !== $review['new_findings']);
+    }
+
+    /** @param array{code: string, detail: string} $finding */
+    private static function is_blocking(array $finding): bool
+    {
+        return Ask_First_Analytics_Signals::BLOCK === Ask_First_Analytics_Signals::tier($finding['code']);
     }
 
     public static function is_approved(int $post_id): bool
@@ -246,7 +273,8 @@ final class Ask_First_Analytics_Healthcare
 
         if ('approved' !== $review['status']) {
             $reasons[] = 'healthcare_page_review_required';
-        } elseif (! self::rendered_check_current($post_id, $review['current_fingerprint'])) {
+        } elseif ('checked' !== (self::rendered_check($post_id)['status'] ?? '')) {
+            // After an edit the last check stands until the next one, which every edit requests.
             $reasons[] = 'healthcare_page_check_required';
         }
 
@@ -275,6 +303,10 @@ final class Ask_First_Analytics_Healthcare
         $reasons = [];
 
         foreach (self::unconfirmed($post_id, $review['confirmed']) as $finding) {
+            // What the owner could accept is flagged on an included page, not enforced.
+            if ('approved' === $review['status'] && ! self::is_blocking($finding)) {
+                continue;
+            }
             $reasons[] = 'healthcare_' . $finding['code'];
         }
 
@@ -298,7 +330,7 @@ final class Ask_First_Analytics_Healthcare
     {
         return array_values(array_filter(
             self::findings($post_id),
-            static fn (array $finding): bool => Ask_First_Analytics_Signals::BLOCK === Ask_First_Analytics_Signals::tier($finding['code'])
+            static fn (array $finding): bool => self::is_blocking($finding)
                 || ! in_array(Ask_First_Analytics_Signals::signature($finding), $confirmed, true)
         ));
     }
@@ -333,9 +365,12 @@ final class Ask_First_Analytics_Healthcare
             $findings = [['code' => 'unresolved_content', 'detail' => '']];
         }
 
-        // A page check describes one version of the page. After an edit the page needs a new one anyway.
+        // A reviewed page keeps the findings of its last check until the next one, so an edit cannot hide
+        // a form. Other pages are not checked again right after an edit, so an old result is dropped.
         $rendered = self::rendered_check($post_id);
-        $rendered = ($rendered['fingerprint'] ?? '') === self::fingerprint($post_id) ? $rendered : [];
+        if (($rendered['fingerprint'] ?? '') !== self::fingerprint($post_id) && '' === get_post_meta($post_id, self::META_KEY, true)) {
+            $rendered = [];
+        }
         $result = [];
 
         foreach (array_merge($findings, (array) ($rendered['findings'] ?? [])) as $finding) {
@@ -367,14 +402,6 @@ final class Ask_First_Analytics_Healthcare
         $stored = get_post_meta($post_id, self::RENDERED_META_KEY, true);
 
         return is_array($stored) ? $stored : [];
-    }
-
-    private static function rendered_check_current(int $post_id, string $fingerprint): bool
-    {
-        $check = self::rendered_check($post_id);
-
-        return 'checked' === ($check['status'] ?? '') && '' !== $fingerprint
-            && hash_equals($fingerprint, (string) ($check['fingerprint'] ?? ''));
     }
 
     public static function fingerprint(int $post_id): string

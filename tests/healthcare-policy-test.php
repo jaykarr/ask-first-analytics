@@ -240,28 +240,65 @@ healthcare_assert(! healthcare_allowed(), 'Archives cannot borrow a post approva
 $GLOBALS['healthcare']['front_page'] = true;
 healthcare_assert(healthcare_allowed(), 'Reviewed static front-page post is supported');
 
-foreach (['post_content', 'post_title', 'post_name', 'post_status', 'post_password', 'post_type'] as $field) {
+function healthcare_flagged(): bool
+{
+    return Ask_First_Analytics_Healthcare::needs_look(Ask_First_Analytics_Healthcare::review_for_post(42));
+}
+foreach (['post_status', 'post_password', 'post_type'] as $field) {
     healthcare_reset();
     healthcare_approve();
     $GLOBALS['healthcare']['posts'][42]->$field = 'changed';
-    healthcare_assert(! healthcare_allowed(), "Changes to {$field} invalidate approval");
+    healthcare_assert(! healthcare_allowed(), "Changing {$field} so the page is no longer public stops collection");
+}
+foreach (['post_content', 'post_title', 'post_name'] as $field) {
+    healthcare_reset();
+    healthcare_approve();
+    healthcare_assert(! healthcare_flagged(), 'An unchanged page is not flagged');
+    $GLOBALS['healthcare']['posts'][42]->$field = 'changed';
+    $_SERVER['REQUEST_URI'] = 'post_name' === $field ? '/changed/' : '/about/';
+    healthcare_assert(healthcare_allowed() && healthcare_flagged(), "Changes to {$field} are flagged and keep counting before the next page check");
+    healthcare_page_checked();
+    healthcare_assert(healthcare_allowed() && healthcare_flagged(), "Changes to {$field} stay flagged and keep counting after it");
+    healthcare_assert(Ask_First_Analytics_Healthcare::approve_post(42) && healthcare_allowed() && ! healthcare_flagged(), "Looking at a change to {$field} clears the flag");
 }
 healthcare_reset();
 healthcare_approve();
+$GLOBALS['healthcare']['posts'][42]->post_content = 'edited';
+healthcare_assert(Ask_First_Analytics_Healthcare::approve_post(42) && healthcare_allowed(), 'Clearing the flag before the next page check does not interrupt counting');
+healthcare_reset();
+healthcare_approve();
+$GLOBALS['healthcare']['posts'][42]->post_content = '<form><textarea name="message"></textarea></form>';
+healthcare_assert(! healthcare_allowed(), 'A form added in an edit stops collection at once');
+healthcare_reset();
+healthcare_approve();
+healthcare_page_checked(42, [['code' => 'form_content', 'detail' => 'web form']]);
+$GLOBALS['healthcare']['posts'][42]->post_content = 'edited';
+healthcare_assert(! healthcare_allowed(), 'An edit cannot hide a form found by the last page check');
+healthcare_page_checked();
+healthcare_assert(healthcare_allowed() && healthcare_flagged(), 'Counting resumes by itself once the form is gone');
+healthcare_reset();
+healthcare_page_checked(42, [['code' => 'form_content', 'detail' => 'web form']]);
+$GLOBALS['healthcare']['posts'][42]->post_content = 'form removed';
+healthcare_assert(Ask_First_Analytics_Healthcare::approve_post(42), 'A page can be included right after its form is removed');
+healthcare_assert(! healthcare_allowed(), 'It waits for a check of the new version');
+healthcare_page_checked();
+healthcare_assert(healthcare_allowed(), 'It counts once that check is clear');
+healthcare_reset();
+healthcare_approve();
 $GLOBALS['healthcare']['template'] = 'templates/public.php';
-healthcare_assert(! healthcare_allowed(), 'Assigned template changes invalidate approval');
+healthcare_assert(healthcare_allowed() && healthcare_flagged(), 'Assigned template changes are flagged');
 healthcare_reset();
 healthcare_approve();
 $GLOBALS['healthcare']['meta'][42]['_elementor_data'] = ['changed builder content'];
-healthcare_assert(! healthcare_allowed(), 'Builder and custom field changes invalidate approval');
+healthcare_assert(healthcare_allowed() && healthcare_flagged(), 'Builder and custom field changes are flagged');
 healthcare_reset();
 healthcare_approve();
 $GLOBALS['healthcare']['meta'][42]['_edit_lock'] = ['bookkeeping only'];
-healthcare_assert(healthcare_allowed(), 'Editor bookkeeping does not invalidate an unchanged page');
+healthcare_assert(healthcare_allowed() && ! healthcare_flagged(), 'Editor bookkeeping does not flag an unchanged page');
 healthcare_reset();
 healthcare_approve();
 $GLOBALS['healthcare']['review_context'] = ['portal_integration_version' => '2'];
-healthcare_assert(! healthcare_allowed(), 'Integration context changes invalidate approval');
+healthcare_assert(healthcare_allowed() && healthcare_flagged(), 'Integration context changes are flagged');
 healthcare_reset();
 healthcare_approve();
 healthcare_page_checked(42, [['code' => 'form_content', 'detail' => 'web form']]);
@@ -269,10 +306,10 @@ healthcare_assert(! healthcare_allowed(), 'A form added by the theme, a widget o
 healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42, ['form_content:web-form']), 'A form cannot be confirmed away');
 $link = ['code' => 'provider_link', 'detail' => 'SimplePractice'];
 healthcare_page_checked(42, [$link]);
-healthcare_assert(! healthcare_allowed(), 'A newly found portal link waits for the owner');
+healthcare_assert(healthcare_allowed() && healthcare_flagged(), 'A newly found portal link is flagged and keeps counting');
 healthcare_assert(! Ask_First_Analytics_Healthcare::approve_post(42), 'A portal link cannot be approved unseen');
 healthcare_assert(Ask_First_Analytics_Healthcare::approve_post(42, ['provider_link:simplepractice']), 'The owner can confirm a portal link they were shown');
-healthcare_assert(healthcare_allowed(), 'A confirmed portal link does not stop collection');
+healthcare_assert(healthcare_allowed() && ! healthcare_flagged(), 'A confirmed portal link is no longer flagged');
 healthcare_reset();
 healthcare_approve();
 healthcare_page_checked(42, [$link]);

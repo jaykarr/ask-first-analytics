@@ -3,7 +3,7 @@
 declare(strict_types=1);
 define('ABSPATH', __DIR__ . '/');
 define('ASK_FIRST_ANALYTICS_DIR', dirname(__DIR__) . '/');
-define('ASK_FIRST_ANALYTICS_VERSION', '1.5.2');
+define('ASK_FIRST_ANALYTICS_VERSION', '1.5.3');
 $GLOBALS['options'] = [];
 $GLOBALS['transients'] = [];
 $GLOBALS['can_manage'] = true;
@@ -19,7 +19,8 @@ $GLOBALS['findings'] = [40 => [['code' => 'form_content', 'detail' => 'web form'
     50 => [['code' => 'provider_link', 'detail' => 'Jane']], 60 => [['code' => 'search_form', 'detail' => '']]];
 $GLOBALS['site_wide'] = [];
 $GLOBALS['rechecks'] = 0;
-$GLOBALS['reviews'] = [10 => 'approved', 20 => 'stale', 70 => 'stale'];
+$GLOBALS['reviews'] = [10 => 'approved', 20 => 'stale', 70 => 'approved'];
+$GLOBALS['edited'] = [70];
 $GLOBALS['pages'] = [['id' => 10, 'review' => ['current_fingerprint' => 'content-v1']]];
 $GLOBALS['settings'] = ['healthcare_mode' => true, 'measurement_id' => 'G-TEST', 'excluded_page_ids' => [],
     'excluded_path_prefixes' => ['/patient'], 'excluded_post_types' => [], 'sensitive_block_names' => [], 'service_pages' => 'allow'];
@@ -145,8 +146,10 @@ final class Ask_First_Analytics_Healthcare {
     public static function rendered_check(int $id): array { return 10 === $id ? ['fingerprint' => 'content-10'] : []; }
     public static function is_service_page(int $id): bool { return '1' === get_post_meta($id, self::SERVICE_META_KEY); }
     public static function review_for_post(int $id): array {
-        return ['status' => $GLOBALS['reviews'][$id] ?? 'unreviewed', 'reviewed_at' => '', 'confirmed' => $GLOBALS['confirmed'][$id] ?? []];
+        return ['status' => $GLOBALS['reviews'][$id] ?? 'unreviewed', 'reviewed_at' => '', 'confirmed' => $GLOBALS['confirmed'][$id] ?? [],
+            'content_changed' => in_array($id, $GLOBALS['edited'], true), 'new_findings' => []];
     }
+    public static function needs_look(array $review): bool { return 'approved' === $review['status'] && ($review['content_changed'] || [] !== $review['new_findings']); }
     public static function approve_post(int $id, ?array $seen = null): bool {
         $signatures = array_map([Ask_First_Analytics_Signals::class, 'signature'], self::findings($id));
         $blocked = array_filter(self::findings($id), static fn (array $finding): bool => 'block' === Ask_First_Analytics_Signals::tier($finding['code']));
@@ -179,6 +182,8 @@ function group_ids(array $request = []): array {
     return array_map(static fn (array $items): array => array_column($items, 'id'), Ask_First_Analytics_Content_Inventory::query($request)['groups']);
 }
 check(['changed' => [70], 'ready' => [30], 'look' => [50, 60], 'included' => [10], 'off' => [20, 40]] === group_ids(), 'Every page appears once, under the decision it needs.');
+$edited = Ask_First_Analytics_Content_Inventory::query()['groups']['changed'][0];
+check('Public page 70' === $edited['reported_as'] && in_array('The page was edited.', $edited['reasons'], true), 'An edited page says why it is listed and that it still counts.');
 $GLOBALS['site_wide'] = [['code' => 'search_form', 'detail' => '']];
 $inventory = Ask_First_Analytics_Content_Inventory::query();
 check([30, 60] === array_column($inventory['groups']['ready'], 'id'), 'Something on every page is asked once, not on every row.');

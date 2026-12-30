@@ -130,7 +130,8 @@ Always:
 
 With healthcare protections on, which is the default:
 
-- pages nobody has included, and included pages whose content changed since;
+- pages nobody has included. An included page keeps counting after an edit, and
+  the plugin asks you to look it over;
 - pages with a form that asks for personal details, a sign-in form, a booking or
   portal embed, or an address such as `/intake` or `/thank-you`. These cannot be
   included;
@@ -140,7 +141,8 @@ With healthcare protections on, which is the default:
   out of date, or after a settings change until the browser check passes again.
 
 Pages that only link to a booking tool or portal, or have a newsletter or search
-form, ask for a closer look and can be included.
+form, ask for a closer look and can be included. If one of these appears on a page
+you already included, it is flagged and the page keeps counting.
 
 **Leave out service and condition pages** is a switch at the top of **Pages**.
 Off is the standard setting. On is the conservative one: pages about the care you
@@ -314,6 +316,17 @@ test against the real Google tag. Release notes for testing are in
 [docs/release-validation-1.5.0.md](docs/release-validation-1.5.0.md).
 
 ## Changelog
+
+### 1.5.3
+
+- Editing an included page no longer stops it from counting visits. The edit is
+  flagged on the dashboard, the Status tab and under Pages.
+- The same goes for a new link to a booking tool or portal, a chat widget, or a
+  newsletter or search form. A form that asks for personal details, a sign-in
+  form, an embedded booking tool or portal, tracking code or a password still
+  stops the page.
+- Pages that stopped only because they were edited start counting again after
+  this update.
 
 ### 1.5.2
 
