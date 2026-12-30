@@ -285,15 +285,21 @@ final class Ask_First_Analytics_Admin_Page
             self::render_path($settings, $report, $path, $current);
         }
         if ($settings['healthcare_mode'] && 'pages' !== $current) {
-            $reviewed = count(Ask_First_Analytics_Healthcare::reviewed_ids());
-            $waiting = $reviewed - (int) $report['approved_count'];
+            $reviews = array_map([Ask_First_Analytics_Healthcare::class, 'review_for_post'], Ask_First_Analytics_Healthcare::reviewed_ids());
+            $stopped = count($reviews) - (int) $report['approved_count'];
+            $changed = count(array_filter($reviews, [Ask_First_Analytics_Healthcare::class, 'needs_look']));
             echo '<p>' . esc_html(sprintf(
                 /* translators: %d: Number of pages. */
                 _n('%d page is included.', '%d pages are included.', (int) $report['approved_count'], 'ask-first-analytics'), (int) $report['approved_count']));
-            if ($waiting > 0) {
+            if ($changed > 0) {
                 echo ' ' . esc_html(sprintf(
                     /* translators: %d: Number of pages. */
-                    _n('%d page changed and needs another look.', '%d pages changed and need another look.', $waiting, 'ask-first-analytics'), $waiting));
+                    _n('%d of them changed. It still counts visits; look it over when you can.', '%d of them changed. They still count visits; look them over when you can.', $changed, 'ask-first-analytics'), $changed));
+            }
+            if ($stopped > 0) {
+                echo ' ' . esc_html(sprintf(
+                    /* translators: %d: Number of pages. */
+                    _n('%d more page stopped because of something found on it.', '%d more pages stopped because of something found on them.', $stopped, 'ask-first-analytics'), $stopped));
             }
             echo ' <a href="' . esc_url(self::url('pages')) . '">' . esc_html__('Manage pages', 'ask-first-analytics') . '</a></p>';
         }
@@ -608,7 +614,7 @@ final class Ask_First_Analytics_Admin_Page
         <?php
         $include = ['approve' => __('Include the pages I reviewed', 'ask-first-analytics')];
         $groups = $healthcare ? [
-            'changed'  => [__('Changed since you included them', 'ask-first-analytics'), __('These stopped counting visits. Look again, then include them.', 'ask-first-analytics'), $include + ['revoke' => __('Leave off', 'ask-first-analytics')]],
+            'changed'  => [__('Changed since you included them', 'ask-first-analytics'), __('These still count visits. Look them over, then clear the reminder.', 'ask-first-analytics'), ['approve' => __('I looked: these are fine', 'ask-first-analytics'), 'revoke' => __('Stop including', 'ask-first-analytics')]],
             'ready'    => [__('Ready for you to review', 'ask-first-analytics'), __('No forms, booking links or portals were found.', 'ask-first-analytics'), $include + ['exclude' => __('Keep off', 'ask-first-analytics')]],
             'look'     => [__('Worth a closer look', 'ask-first-analytics'), __('Usually fine, but check the reason first. Including a page records that you looked at what is listed.', 'ask-first-analytics'), $include + ['exclude' => __('Keep off', 'ask-first-analytics')]],
             'included' => [__('Included', 'ask-first-analytics'), __('Google never sees the real title or address, only the neutral name shown here.', 'ask-first-analytics'), ['revoke' => __('Stop including', 'ask-first-analytics')]],

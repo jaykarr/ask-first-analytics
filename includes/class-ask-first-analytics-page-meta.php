@@ -92,8 +92,8 @@ final class Ask_First_Analytics_Page_Meta
             <p>
                 <?php
                 echo esc_html(match (Ask_First_Analytics_Healthcare::review_for_post($post->ID)['status']) {
-                    'approved' => __('This page counts visits when a visitor allows it. After you edit it, look it over and include it again.', 'ask-first-analytics'),
-                    'stale'    => __('This page changed after you included it, so it no longer counts visits.', 'ask-first-analytics'),
+                    'approved' => __('This page counts visits when a visitor allows it. It keeps counting after an edit, unless you add a form, booking tool or portal.', 'ask-first-analytics'),
+                    'stale'    => __('You included this page, but something on it, such as a form or password, keeps it from counting visits.', 'ask-first-analytics'),
                     default    => __('This page does not count visits.', 'ask-first-analytics'),
                 });
                 ?>

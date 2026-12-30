@@ -89,7 +89,10 @@ one email goes to the site's administrator address.
 | Another tracking service was found | The Status tab shows the code, who adds it where that is known, and where to turn it off. Clear your page cache, then **Check my pages now**. Site Kit's consent mode can stay on. |
 | The page check could not finish or is out of date | Run it again. Some hosts block a site from loading its own pages; ask them to allow loopback requests. |
 | Settings changed since the browser check | Run the browser check again. |
-| An included page changed | Only that page stops. Look at it under Pages and include it again. |
+| A form, embedded booking tool or portal was added to an included page | Only that page stops. Remove it, or leave the page off. |
+
+An ordinary edit to an included page does not stop it. The page keeps counting and
+is listed under **Changed since you included them** until you look it over.
 
 Analytics comes back by itself when the reason is gone. To keep it off, choose
 **Turn off** on the Status tab.

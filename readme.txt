@@ -4,7 +4,7 @@ Tags: analytics, google analytics, ga4, consent, privacy
 Requires at least: 6.8
 Tested up to: 7.0
 Requires PHP: 8.1
-Stable tag: 1.5.2
+Stable tag: 1.5.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,7 +57,7 @@ No plugin can. It keeps analytics off private pages and limits what Google recei
 The Status tab says why. Usually another tracking service was found, a setting changed and the browser check needs another run, or your host blocks the site from loading its own pages.
 
 = Why did one page stop counting? =
-Its content changed after you included it. Look at it under Pages and include it again.
+Something that must stay out of analytics was found on it, such as a form that asks for personal details, an embedded booking tool or a password. Pages lists the reason. An ordinary edit does not stop a page; it is only flagged for you to look over.
 
 = Google Analytics shows "Public page 12". Which page is that? =
 Search for that name under Pages, or download the whole list there.
@@ -85,6 +85,11 @@ Every public page can count visits with its real title and address, after consen
 4. The browser check lists what the site contacted.
 
 == Changelog ==
+
+= 1.5.3 =
+* Editing an included page no longer stops it from counting visits. The edit is flagged on the dashboard, the Status tab and under Pages.
+* The same goes for a new link to a booking tool or portal, a chat widget, or a newsletter or search form. A form that asks for personal details, a sign-in form, an embedded booking tool or portal, tracking code or a password still stops the page.
+* Pages that stopped only because they were edited start counting again after this update.
 
 = 1.5.2 =
 * When analytics is paused, the Status tab shows one numbered path with a single open step and its button. The dashboard notice and the Pages tab point to the same step.
@@ -150,6 +155,9 @@ Every public page can count visits with its real title and address, after consen
 * Deterministic browser and release-package tests.
 
 == Upgrade Notice ==
+
+= 1.5.3 =
+Editing an included page no longer stops it from counting visits. You get a reminder instead.
 
 = 1.5.2 =
 Clearer steps when analytics is paused. Nothing you set up needs to be repeated.

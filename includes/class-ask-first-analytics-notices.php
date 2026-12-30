@@ -73,28 +73,45 @@ final class Ask_First_Analytics_Notices
         $paused = array_values($report['blockers']);
 
         $changed = [];
+        $stopped = [];
         $old = 0;
         foreach (Ask_First_Analytics_Healthcare::reviewed_ids() as $post_id) {
             $review = Ask_First_Analytics_Healthcare::review_for_post($post_id);
+            $title = (string) get_post_field('post_title', $post_id, 'raw');
             if ('stale' === $review['status']) {
-                $changed[] = (string) get_post_field('post_title', $post_id, 'raw');
+                $stopped[] = $title;
+            } elseif (Ask_First_Analytics_Healthcare::needs_look($review)) {
+                $changed[] = $title;
             } elseif (strtotime((string) $review['reviewed_at']) < time() - Ask_First_Analytics_Healthcare::REVIEW_REMINDER_AGE) {
                 ++$old;
             }
         }
+        if ([] !== $stopped) {
+            $due[] = sprintf(
+                /* translators: 1: Number of pages, 2: Page titles. */
+                _n('%1$d page stopped counting visits because of something found on it, such as a form: %2$s.', '%1$d pages stopped counting visits because of something found on them, such as a form: %2$s.', count($stopped), 'ask-first-analytics'),
+                count($stopped), self::titles($stopped)
+            );
+        }
         if ([] !== $changed) {
             $due[] = sprintf(
                 /* translators: 1: Number of pages, 2: Page titles. */
-                __('%1$d pages stopped counting visits because they changed or something new was found on them: %2$s.', 'ask-first-analytics'),
-                count($changed), implode(', ', array_slice($changed, 0, 5)) . (count($changed) > 5 ? '…' : '')
+                _n('%1$d page changed since you included it: %2$s. It still counts visits; look it over when you can.', '%1$d pages changed since you included them: %2$s. They still count visits; look them over when you can.', count($changed), 'ask-first-analytics'),
+                count($changed), self::titles($changed)
             );
         }
         if ($old > 0) {
             /* translators: %d: Number of pages. */
-            $due[] = sprintf(__('%d pages were last reviewed more than 90 days ago. They keep counting visits; look them over when you can.', 'ask-first-analytics'), $old);
+            $due[] = sprintf(_n('%d page was last reviewed more than 90 days ago. It keeps counting visits; look it over when you can.', '%d pages were last reviewed more than 90 days ago. They keep counting visits; look them over when you can.', $old, 'ask-first-analytics'), $old);
         }
 
         return ['paused' => $paused, 'due' => $due, 'next' => Ask_First_Analytics_Admin_Page::next_action($settings, $report)];
+    }
+
+    /** @param string[] $titles */
+    private static function titles(array $titles): string
+    {
+        return implode(', ', array_slice($titles, 0, 5)) . (count($titles) > 5 ? '…' : '');
     }
 
     public static function render(): void

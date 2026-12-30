@@ -321,17 +321,31 @@ test.describe('Owner', () => {
     await expect(page.locator('[data-afa-group="included"]')).toContainText('About');
   });
 
-  test('an edited page stops counting until it is reviewed again', async ({ page }) => {
+  test('an edited page is flagged, and one that gains a form says it stopped', async ({ page }) => {
     configure();
     wp(`wp_update_post(['ID' => $ids['about'], 'post_content' => '<!-- wp:paragraph --><p>New words ${Date.now()}.</p><!-- /wp:paragraph -->']); return true;`);
-    expect(wp('return Ask_First_Analytics_Healthcare::is_approved($ids["couples"]);')).toBe(true);
+    await page.goto(`${base}/wp-admin/index.php`);
+    const notice = page.locator('.notice', { hasText: 'Ask First Analytics:' });
+    await expect(notice).toContainText('1 page changed since you included it: About. It still counts visits');
+    await shot(page, 'dashboard-flag');
+    await page.goto(admin('status'));
+    await expect(page.locator('.afa-admin')).toContainText('1 of them changed. It still counts visits');
     await page.goto(admin('pages'));
     const changed = page.locator('[data-afa-group="changed"]');
     await expect(changed).toContainText('About');
+    await expect(changed).toContainText('The page was edited.');
     await shot(page, 'pages');
     await changed.getByRole('checkbox', { name: 'About' }).check();
-    await changed.getByRole('button', { name: 'Include the pages I reviewed' }).click();
+    await changed.getByRole('button', { name: 'I looked: these are fine' }).click();
     await expect(changed).toHaveCount(0);
+    await expect(page.locator('[data-afa-group="included"]')).toContainText('About');
+
+    wp(`kses_remove_filters(); wp_update_post(['ID' => $ids['about'], 'post_content' => '<!-- wp:html --><form><textarea name="m"></textarea></form><!-- /wp:html -->']); return true;`);
+    await page.goto(`${base}/wp-admin/index.php`);
+    await expect(notice).toContainText('1 page stopped counting visits because of something found on it, such as a form: About.');
+    await page.goto(admin('pages'));
+    await expect(page.locator('[data-afa-group="off"]')).toContainText('The page has a form that asks for personal details.');
+    wp(`wp_update_post(['ID' => $ids['about'], 'post_content' => '<!-- wp:paragraph --><p>Our approach.</p><!-- /wp:paragraph --><!-- wp:heading --><h2 id="team">Team</h2><!-- /wp:heading -->']); return true;`);
   });
 
   test('the conservative switch leaves out service pages and can be corrected per page', async ({ page }) => {
@@ -730,6 +744,24 @@ test.describe('Visitor', () => {
       [`Public page ${ids.about}`, `${base}/analytics/page-${ids.about}/`, '']
     ]);
     expect((await context.cookies()).filter(cookie => cookie.name.startsWith('_ga')).every(cookie => cookie.expires === -1)).toBe(true);
+  });
+
+  test('an edited page keeps counting before and after the next page check, until it gains a form', async ({ page }) => {
+    configure();
+    await page.goto(`${base}/about/`);
+    await allow(page);
+    await expect.poll(() => google.hits.length).toBe(1);
+    wp(`wp_update_post(['ID' => $ids['about'], 'post_content' => 'Edited.']); return true;`);
+    await page.reload();
+    await expect.poll(() => google.hits.length).toBe(2);
+    wp('Ask_First_Analytics_Site_Check::run_now(); return true;');
+    await page.reload();
+    await expect.poll(() => google.hits.length).toBe(3);
+    wp(`kses_remove_filters(); wp_update_post(['ID' => $ids['about'], 'post_content' => '<form><textarea name="m"></textarea></form>']); return true;`);
+    await page.reload();
+    await settle(page);
+    expect(google.hits).toHaveLength(3);
+    wp(`wp_update_post(['ID' => $ids['about'], 'post_content' => '<!-- wp:paragraph --><p>Our approach.</p><!-- /wp:paragraph --><!-- wp:heading --><h2 id="team">Team</h2><!-- /wp:heading -->']); return true;`);
   });
 
   test('a contact page pauses analytics until the browser closes', async ({ context, page, browser }) => {

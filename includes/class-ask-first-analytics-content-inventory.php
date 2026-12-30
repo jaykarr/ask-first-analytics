@@ -100,7 +100,11 @@ final class Ask_First_Analytics_Content_Inventory
             $site_wide_keys = array_map([Ask_First_Analytics_Signals::class, 'signature'], $site_wide);
             $blocked = [] !== $rules || '' !== $post->post_password;
             $look = false;
+            $flagged = Ask_First_Analytics_Healthcare::needs_look($review);
 
+            if ($flagged && $review['content_changed']) {
+                $reasons[] = __('The page was edited.', 'ask-first-analytics');
+            }
             if ('' !== $post->post_password) {
                 $reasons[] = __('The page is password protected.', 'ask-first-analytics');
             }
@@ -124,11 +128,11 @@ final class Ask_First_Analytics_Content_Inventory
             }
 
             $group = match (true) {
-                $blocked                       => 'off',
+                $blocked                         => 'off',
+                $flagged                         => 'changed',
                 'approved' === $review['status'] => 'included',
-                $look                          => 'look',
-                'stale' === $review['status']  => 'changed',
-                default                        => 'ready',
+                $look                            => 'look',
+                default                          => 'ready',
             };
         }
 
@@ -139,9 +143,8 @@ final class Ask_First_Analytics_Content_Inventory
             'url'          => is_string($permalink) ? $permalink : '',
             'group'        => $group,
             'reasons'      => array_values(array_unique($reasons)),
-            'reported_as'  => ! empty($settings['healthcare_mode']) && 'included' === $group ? Ask_First_Analytics_Healthcare::payload($post->ID)['page_title'] : '',
+            'reported_as'  => ! empty($settings['healthcare_mode']) && in_array($group, ['included', 'changed'], true) ? Ask_First_Analytics_Healthcare::payload($post->ID)['page_title'] : '',
             'seen'         => $seen,
-            'was_included' => 'stale' === $review['status'],
             'reviewed_at'  => (string) $review['reviewed_at'],
             'owner_excluded' => in_array($post->ID, (array) $settings['excluded_page_ids'], true),
             'service_page' => Ask_First_Analytics_Healthcare::is_service_page($post->ID),
